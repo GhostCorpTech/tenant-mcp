@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import httpx2
+
+logger = logging.getLogger(__name__)
 
 type Message = dict[str, Any]
 type ErrorKind = Literal["auth", "billing", "rejected", "unavailable"]
@@ -69,6 +72,12 @@ class Completion:
     usage: Usage
     seconds: float
     attempts: int = 1
+    model: str = ""
+
+
+# Texts an endpoint has put in place of a model's answer, with status 200 (docs/INCIDENTS.md).
+# This one says "the current client is not supported".
+NOTICES = ("当前客户端不支持",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +90,8 @@ class LlmSettings:
     retries: int = 4
     # A stalled stream is cut off and retried after this long without a single byte.
     idle_timeout_s: float = 30
+    # An answer without tool calls that contains one of these came from the endpoint, not a model.
+    notices: tuple[str, ...] = NOTICES
 
 
 class Llm:
@@ -111,6 +122,7 @@ class Llm:
             else:
                 done.seconds = time.perf_counter() - started
                 done.attempts = attempt
+                done.model = self.settings.model
                 return done
             if attempt < self.settings.retries:
                 await asyncio.sleep(2**attempt * 0.5)
@@ -166,8 +178,11 @@ class Llm:
                         call["arguments"] += function.get("arguments") or ""
         if not text and not calls:
             raise ProviderError("unavailable", "empty answer")
+        said = "".join(text)
+        if not calls and any(notice in said for notice in self.settings.notices):
+            raise ProviderError("unavailable", "the endpoint answered instead of the model")
         return Completion(
-            "".join(text),
+            said,
             [
                 ToolCall(c["id"] or f"call_{i}", c["name"], c["arguments"] or "{}")
                 for i, c in sorted(calls.items())
@@ -175,6 +190,32 @@ class Llm:
             usage or Usage(calls=1, unreported=1),
             0.0,
         )
+
+
+class LlmChain:
+    """The first model that answers. Later ones are used only while earlier ones are failing."""
+
+    def __init__(self, *models: Llm) -> None:
+        self._models = models
+
+    async def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[Mapping[str, Any]],
+        on_text: Callable[[str], Awaitable[None]] | None = None,
+    ) -> Completion:
+        for llm in self._models[:-1]:
+            try:
+                return await llm.complete(messages, tools, on_text)
+            except ProviderError as exc:
+                if exc.kind in ("auth", "billing"):
+                    raise  # another model of the same account would fail the same way
+                logger.warning("%s failed (%s), trying the next model", llm.settings.model, exc)
+        return await self._models[-1].complete(messages, tools, on_text)
+
+    async def close(self) -> None:
+        for llm in self._models:
+            await llm.close()
 
 
 def _usage(reported: Mapping[str, Any]) -> Usage:

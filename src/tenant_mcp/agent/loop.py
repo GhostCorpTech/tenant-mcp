@@ -18,7 +18,7 @@ from mcp.client.oauth import BearerAuth, OAuthError
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, ElicitRequest, ElicitResult, InputRequiredResult, TextContent
 
-from tenant_mcp.agent.llm import Llm, Message, ToolCall, Usage
+from tenant_mcp.agent.llm import Llm, LlmChain, Message, ToolCall, Usage
 from tenant_mcp.server.requests import IDEMPOTENCY_META_KEY
 
 type Outcome = Literal["done", "cannot_do", "needs_clarification"]
@@ -86,8 +86,13 @@ class AgentResult:
     steps: int = 0
     tool_uses: list[ToolUse] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
+    usage_by_model: dict[str, Usage] = field(default_factory=dict)
     model_seconds: float = 0
     out_of_steps: bool = False
+    # Model calls that had to be repeated because the endpoint failed.
+    retries: int = 0
+    # Turns in which the model only talked. Kept so that odd ones can be examined later.
+    idle_texts: list[str] = field(default_factory=list)
 
 
 async def _silent(_: Event) -> None:
@@ -202,34 +207,42 @@ def _refusal_text(error: BaseException) -> str:
 
 
 async def run_agent(
-    llm: Llm,
+    llm: Llm | LlmChain,
     tools: McpTools,
     request: str,
     *,
     today: dt.date,
     max_steps: int = 12,
     max_result_chars: int = 40_000,
+    extra_instructions: str = "",
+    result: AgentResult | None = None,
 ) -> AgentResult:
-    """Carry out one request. Raises ProviderError if the model endpoint fails."""
+    """Carry out one request. Raises ProviderError if the model endpoint fails.
+
+    Pass `result` to see what was used so far even if the run ends with an error.
+    """
+    result = result or AgentResult()
     functions, instructions = await tools.listing()
     system = SYSTEM.format(today=today.isoformat(), weekday=today.strftime("%A"))
     messages: list[Message] = [
-        {"role": "system", "content": f"{system}\n{instructions}"},
+        {"role": "system", "content": f"{system}\n{instructions}{extra_instructions}"},
         {"role": "user", "content": request},
     ]
-    result = AgentResult()
     reminded = False
     while result.steps < max_steps:
         result.steps += 1
         await tools.emit(Event("thinking", {"step": result.steps}))
         completion = await llm.complete(messages, [*functions, FINISH])
         result.usage.add(completion.usage)
+        result.usage_by_model.setdefault(completion.model, Usage()).add(completion.usage)
         result.model_seconds += completion.seconds
+        result.retries += completion.attempts - 1
         messages.append(_assistant(completion.text, completion.tool_calls))
         if completion.text:
             result.message = completion.text
             await tools.emit(Event("text", {"text": completion.text}))
         if not completion.tool_calls:
+            result.idle_texts.append(completion.text)
             if reminded:
                 break
             reminded = True

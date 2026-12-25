@@ -101,6 +101,8 @@ async def one_run(env: Environment, llm: Llm, toolset: str, task: Task) -> dict[
         "message": agent.message,
         "steps": agent.steps,
         "out_of_steps": agent.out_of_steps,
+        "retries": agent.retries,
+        "idle_texts": agent.idle_texts,
         "questions": questions,
         "tool_uses": [asdict(use) | {"seconds": round(use.seconds, 3)} for use in agent.tool_uses],
         "usage": asdict(agent.usage),

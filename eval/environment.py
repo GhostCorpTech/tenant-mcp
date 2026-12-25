@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import secrets
 import socket
@@ -119,7 +120,11 @@ def _plain(value: Any) -> Any:
 
 @asynccontextmanager
 async def environment(superuser_dsn: str, today: dt.date) -> AsyncIterator[Environment]:
-    passwords = {role: secrets.token_hex(16) for role in ("crm_app", "crm_admin")}
+    # Derived, not random: two runners may share the database at the same time.
+    passwords = {
+        role: hashlib.sha256(f"{superuser_dsn}/{role}".encode()).hexdigest()
+        for role in ("crm_app", "crm_admin")
+    }
     await migrate(superuser_dsn, passwords=passwords)
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key())) | {"kid": "eval"}
