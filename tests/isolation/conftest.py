@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+import psycopg
+import pytest
+
+from tenant_mcp.crm.store import TABLES, Entity
+from tenant_mcp.db import Database, role_dsn
+from tests.conftest import seed_tenant
+from tests.isolation.harness import MARK, TEXT_COLUMN, World
+
+
+@pytest.fixture(scope="session")
+async def world(admin_db: Database) -> World:
+    own = await seed_tenant(admin_db, "Attacker")
+    foreign = await seed_tenant(admin_db, "Victim")
+    ids: dict[str, dict[Entity, list[int]]] = {"own": {}, "foreign": {}}
+    async with admin_db.connection() as conn:
+        for entity, table in TABLES.items():
+            column = TEXT_COLUMN[entity]
+            await conn.execute(
+                f"UPDATE crm.{table.name} SET {column} = {column} || ' {MARK}' "
+                "WHERE tenant_id = %s",
+                (foreign.id,),
+            )
+            for key, tenant in (("own", own), ("foreign", foreign)):
+                cur = await conn.execute(
+                    f"SELECT id FROM crm.{table.name} WHERE tenant_id = %s ORDER BY id",
+                    (tenant.id,),
+                )
+                ids[key][entity] = [row["id"] for row in await cur.fetchall()]
+    return World(own.subject, ids["own"], ids["foreign"])
+
+
+@pytest.fixture(scope="session")
+async def no_rls_db(migrated_dsn: str) -> AsyncIterator[Database]:
+    """The application role with one property changed: it bypasses row-level security."""
+    async with await psycopg.AsyncConnection.connect(migrated_dsn, autocommit=True) as conn:
+        await conn.execute("DROP ROLE IF EXISTS crm_app_norls")
+        await conn.execute("CREATE ROLE crm_app_norls LOGIN BYPASSRLS PASSWORD 'norls-test'")
+        await conn.execute("GRANT crm_app TO crm_app_norls")
+    async with Database(role_dsn(migrated_dsn, "crm_app_norls", "norls-test"), max_size=5) as db:
+        yield db
