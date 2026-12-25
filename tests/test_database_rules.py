@@ -7,7 +7,6 @@ import pytest
 
 from tenant_mcp.db import Database, UnknownSubjectError
 from tests.conftest import SeededTenant
-from tests.isolation.harness import World
 
 COUNT = "SELECT count(*) AS n FROM crm.companies"
 
@@ -86,20 +85,38 @@ async def test_failed_request_does_not_leave_the_tenant_bound(
             assert await _count(conn) == 0
 
 
-async def test_foreign_keys_cannot_point_across_tenants(app_db: Database, world: World) -> None:
-    async with app_db.tenant(world.subject) as (conn, tenant):
+async def _company_of(admin_db: Database, tenant: SeededTenant) -> int:
+    async with admin_db.connection() as conn:
+        cur = await conn.execute(
+            "SELECT min(id) AS id FROM crm.companies WHERE tenant_id = %s", (tenant.id,)
+        )
+        row = await cur.fetchone()
+    assert row is not None
+    return int(row["id"])
+
+
+async def test_foreign_keys_cannot_point_across_tenants(
+    app_db: Database, admin_db: Database, acme: SeededTenant, globex: SeededTenant
+) -> None:
+    foreign = await _company_of(admin_db, globex)
+    async with app_db.tenant(acme.subject) as (conn, tenant):
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
             async with conn.transaction():
                 await conn.execute(
                     "INSERT INTO crm.deals (tenant_id, company_id, title) VALUES (%s, %s, 'x')",
-                    (tenant.id, world.foreign["company"][0]),
+                    (tenant.id, foreign),
                 )
 
 
 async def test_control_plain_foreign_key_would_accept_a_foreign_row(
-    migrated_dsn: str, app_db: Database, world: World
+    migrated_dsn: str,
+    app_db: Database,
+    admin_db: Database,
+    acme: SeededTenant,
+    globex: SeededTenant,
 ) -> None:
     """Why the keys are composite: a foreign key check ignores row-level security."""
+    foreign = await _company_of(admin_db, globex)
     async with await psycopg.AsyncConnection.connect(migrated_dsn, autocommit=True) as conn:
         await conn.execute(
             "CREATE TABLE IF NOT EXISTS public.plain_fk "
@@ -107,10 +124,8 @@ async def test_control_plain_foreign_key_would_accept_a_foreign_row(
         )
         await conn.execute("GRANT INSERT ON public.plain_fk TO crm_app")
         try:
-            async with app_db.tenant(world.subject) as (app, _):
-                await app.execute(
-                    "INSERT INTO public.plain_fk VALUES (%s)", (world.foreign["company"][0],)
-                )
+            async with app_db.tenant(acme.subject) as (app, _):
+                await app.execute("INSERT INTO public.plain_fk VALUES (%s)", (foreign,))
         finally:
             await conn.execute("DROP TABLE public.plain_fk")
 

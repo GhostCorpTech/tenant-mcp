@@ -4,11 +4,35 @@ from collections.abc import AsyncIterator
 
 import psycopg
 import pytest
+from psycopg import conninfo
 
 from tenant_mcp.crm.store import TABLES, Entity
-from tenant_mcp.db import Database, role_dsn
-from tests.conftest import seed_tenant
+from tenant_mcp.db import Database, migrate, role_dsn
+from tests.conftest import PASSWORDS, seed_tenant
 from tests.isolation.harness import MARK, TEXT_COLUMN, World
+
+
+@pytest.fixture(scope="session")
+async def migrated_dsn(superuser_dsn: str) -> str:
+    """A database of its own: it holds exactly two tenants, so nothing foreign goes unmarked."""
+    async with await psycopg.AsyncConnection.connect(superuser_dsn, autocommit=True) as conn:
+        await conn.execute("DROP DATABASE IF EXISTS isolation")
+        await conn.execute("CREATE DATABASE isolation")
+    dsn = conninfo.make_conninfo(superuser_dsn, dbname="isolation")
+    await migrate(dsn, passwords=PASSWORDS)
+    return dsn
+
+
+@pytest.fixture(scope="session")
+async def app_db(migrated_dsn: str) -> AsyncIterator[Database]:
+    async with Database(role_dsn(migrated_dsn, "crm_app", PASSWORDS["crm_app"])) as db:
+        yield db
+
+
+@pytest.fixture(scope="session")
+async def admin_db(migrated_dsn: str) -> AsyncIterator[Database]:
+    async with Database(role_dsn(migrated_dsn, "crm_admin", PASSWORDS["crm_admin"])) as db:
+        yield db
 
 
 @pytest.fixture(scope="session")
