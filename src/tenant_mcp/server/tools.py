@@ -21,13 +21,25 @@ class Args(BaseModel):
 
 
 @dataclass(frozen=True, slots=True)
+class Confirmation:
+    """A question for the person behind the agent before a dangerous action runs."""
+
+    message: str
+    # What the person agrees to. If it differs when the answer arrives, they are asked again.
+    subject_matter: Any
+
+
+@dataclass(frozen=True, slots=True)
 class ToolSpec[A: Args]:
     name: str
     description: str
     args: type[A]
     run: Callable[[CrmQueries, A], Awaitable[Any]]
     scope: ToolScope = "crm:read"
-    destructive: bool = False
+    # Returns the question to ask, or None if this particular call is harmless.
+    confirm: Callable[[CrmQueries, A], Awaitable[Confirmation | None]] | None = None
+    # True if running the call twice creates two records. Such calls are deduplicated.
+    creates: Callable[[A], bool] | None = None
 
     def definition(self) -> Tool:
         return Tool(
@@ -36,7 +48,7 @@ class ToolSpec[A: Args]:
             input_schema=_clean(self.args.model_json_schema()),
             annotations=ToolAnnotations(
                 read_only_hint=self.scope == "crm:read",
-                destructive_hint=self.destructive,
+                destructive_hint=self.confirm is not None,
                 open_world_hint=False,
             ),
         )

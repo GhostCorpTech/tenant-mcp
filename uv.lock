@@ -1482,9 +1482,13 @@ wheels = [
 name = "tenant-mcp"
 source = { editable = "." }
 dependencies = [
+    { name = "httpx2" },
     { name = "mcp" },
+    { name = "opentelemetry-api" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "starlette" },
     { name = "uvicorn" },
 ]
 
@@ -1501,9 +1505,13 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx2", specifier = ">=2.10,<3" },
     { name = "mcp", specifier = ">=2.4,<3" },
+    { name = "opentelemetry-api", specifier = ">=1.35,<2" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3,<4" },
     { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "starlette", specifier = ">=1.0,<2" },
     { name = "uvicorn", specifier = ">=0.40,<1" },
 ]
 

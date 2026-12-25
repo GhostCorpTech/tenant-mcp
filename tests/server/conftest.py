@@ -9,6 +9,7 @@ from mcp.types import CallToolResult
 
 from tenant_mcp.db import Database
 from tenant_mcp.server.app import CrmServer
+from tenant_mcp.server.requests import Principal
 from tenant_mcp.server.toolset_task import TASK_TOOLSET
 from tests.conftest import SeededTenant
 
@@ -34,9 +35,22 @@ class Caller:
         return result.content[0].text  # type: ignore[union-attr]
 
 
+ALL_SCOPES = frozenset({"crm:read", "crm:write"})
+STATE_KEY = "k" * 32
+
+
+def make_server(
+    db: Database, tenant: SeededTenant, *, scopes: frozenset[str] = ALL_SCOPES, **options: Any
+) -> CrmServer:
+    principal = Principal(tenant.subject, "test-client", scopes)
+    return CrmServer(
+        db, TASK_TOOLSET, identify=lambda: principal, state_keys=[STATE_KEY], **options
+    )
+
+
 @pytest.fixture
 def crm_server(app_db: Database, acme: SeededTenant) -> CrmServer:
-    return CrmServer(app_db, TASK_TOOLSET, subject=acme.subject)
+    return make_server(app_db, acme)
 
 
 @pytest.fixture

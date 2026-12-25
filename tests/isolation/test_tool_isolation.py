@@ -21,6 +21,8 @@ ENTITY_OF = {name: name for name in ("company", "contact", "deal", "task", "note
 
 
 def _ids(name: str, world: World) -> st.SearchStrategy[int]:
+    if name == "ids":  # the record type is in a sibling argument
+        return st.one_of([_ids(f"{entity}_id", world) for entity in ENTITY_OF])
     entity: Any = ENTITY_OF[name.removesuffix("s").removesuffix("_id")]
     return st.one_of(
         st.sampled_from(world.foreign[entity]),
@@ -34,7 +36,7 @@ def _values(
 ) -> st.SearchStrategy[Any]:
     if "$ref" in schema:
         schema = root["$defs"][schema["$ref"].rsplit("/", 1)[1]]
-    if name.endswith(("_id", "_ids")):
+    if name == "ids" or name.endswith(("_id", "_ids")):
         one = _ids(name, world)
         return st.lists(one, min_size=1, max_size=3) if schema["type"] == "array" else one
     if "enum" in schema:
@@ -69,6 +71,8 @@ def arguments(
 def _foreign_refs(value: Any, world: World, name: str = "") -> bool:
     """True if any *_id / *_ids argument, at any depth, is another tenant's."""
     if isinstance(value, dict):
+        if "kind" in value:
+            value = {f"{value['kind']}_ids": value.get("ids", [])}
         return any(_foreign_refs(v, world, k) for k, v in value.items())
     if isinstance(value, list):
         return any(_foreign_refs(v, world, name) for v in value)
@@ -86,7 +90,11 @@ async def attempt(db: Database, world: World, tool: AnyTool, raw: dict[str, Any]
         return "invalid"
     async with db.tenant(world.subject) as (conn, tenant), conn.transaction(force_rollback=True):
         try:
-            answer = json.dumps(await tool.run(CrmQueries(conn, tenant), args))
+            crm = CrmQueries(conn, tenant)
+            question = await tool.confirm(crm, args) if tool.confirm else None
+            if question and MARK in question.message and MARK not in json.dumps(raw):
+                raise LeakError(f"{tool.name}: the confirmation reveals foreign data")
+            answer = json.dumps(await tool.run(crm, args))
         except CrmError as exc:
             if MARK in str(exc) and MARK not in json.dumps(raw):
                 raise LeakError(f"{tool.name}: error text reveals foreign data") from exc
@@ -140,6 +148,8 @@ def _aimed(tool: AnyTool, world: World) -> dict[str, Any]:
     match tool.name:
         case "save_customer":
             raw["company"] = {"city": "x"}
+        case "delete_records":
+            raw = {"kind": "deal", "ids": [victims["deal_id"]]}
         case "save_note":
             raw = {"note_id": victims["note_id"], "body": "x"}
     return raw

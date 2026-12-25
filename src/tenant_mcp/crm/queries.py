@@ -8,7 +8,7 @@ from typing import Any
 
 from psycopg import sql
 
-from tenant_mcp.crm.store import CLOSED_STAGES, MAX_LIMIT, Crm, Record, _like, _record
+from tenant_mcp.crm.store import CLOSED_STAGES, MAX_LIMIT, Crm, Entity, Record, _like, _record
 
 
 class CrmQueries(Crm):
@@ -53,6 +53,38 @@ class CrmQueries(Crm):
             "companies": [_record(row) for row in companies],
             "contacts": [_record(row) for row in contacts],
         }
+
+    async def dependents(self, entity: Entity, ids: Sequence[int]) -> dict[str, int]:
+        """How many other records disappear together with these."""
+        if entity in ("task", "note"):
+            return {}
+        params: dict[str, Any] = {"ids": list(ids)}
+        contacts = sql.SQL(
+            "SELECT p.id FROM crm.contacts p WHERE {} AND (p.company_id = ANY(%(ids)s))"
+        ).format(self._scope("p"))
+        deals = sql.SQL(
+            "SELECT d.id FROM crm.deals d WHERE {} AND (d.company_id = ANY(%(ids)s))"
+        ).format(self._scope("d"))
+        given = sql.SQL("SELECT unnest(%(ids)s::bigint[]) AS id").format()
+        nothing = sql.SQL("SELECT NULL::bigint AS id WHERE false").format()
+        rows = await self._rows(
+            sql.SQL(
+                "WITH people AS ({people}), sales AS ({sales}) SELECT "
+                "(SELECT count(*) FROM people) AS contact, (SELECT count(*) FROM sales) AS deal, "
+                "(SELECT count(*) FROM crm.tasks k WHERE {k} AND (k.deal_id IN (TABLE sales) "
+                "   OR k.contact_id IN (TABLE people))) AS task, "
+                "(SELECT count(*) FROM crm.notes n WHERE {n} AND (n.deal_id IN (TABLE sales) "
+                "   OR n.contact_id IN (TABLE people) "
+                "   OR (%(company)s AND n.company_id = ANY(%(ids)s)))) AS note"
+            ).format(
+                people={"company": contacts, "contact": given}.get(entity, nothing),
+                sales={"company": deals, "deal": given}.get(entity, nothing),
+                k=self._scope("k"),
+                n=self._scope("n"),
+            ),
+            {**params, "company": entity == "company"},
+        )
+        return {kind: n for kind, n in rows[0].items() if kind != entity}
 
     async def customer_card(self, company_id: int) -> Record:
         """One company with its people, deals, open tasks and latest notes."""

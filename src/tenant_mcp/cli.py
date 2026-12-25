@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime as dt
+import secrets
 import sys
 from collections.abc import Sequence
 
@@ -13,6 +14,7 @@ import uvicorn
 from tenant_mcp import provision, sample_data
 from tenant_mcp.db import Database, migrate, role_dsn
 from tenant_mcp.server.app import CrmServer
+from tenant_mcp.server.requests import Principal
 from tenant_mcp.server.toolset_task import TASK_TOOLSET
 
 DEV_SUBJECT = "local-dev"
@@ -29,7 +31,12 @@ async def _dev(dsn: str, port: int) -> None:
             await provision.add_member(conn, tenant_id, DEV_SUBJECT)
             await sample_data.fill(conn, tenant_id, today=dt.date.today())
     async with Database(role_dsn(dsn, "crm_app", DEV_PASSWORDS["crm_app"])) as db:
-        server = CrmServer(db, TASK_TOOLSET, subject=DEV_SUBJECT)
+        server = CrmServer(
+            db,
+            TASK_TOOLSET,
+            identify=lambda: Principal(DEV_SUBJECT, "dev", frozenset({"crm:read", "crm:write"})),
+            state_keys=[secrets.token_hex(32)],
+        )
         app = server.mcp.streamable_http_app(stateless_http=True, json_response=True)
         # Loopback only: there is no authentication in this mode.
         config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
