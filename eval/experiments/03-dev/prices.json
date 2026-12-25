@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-25",
+  "currency": "RUB",
+  "per": "1M tokens",
+  "models": {
+    "glm-5.3-flash": {
+      "input": 0.52,
+      "output": 1.71,
+      "cached": 0.05
+    },
+    "gpt-6-luna": {
+      "input": 0.59,
+      "output": 2.93,
+      "cached": 0.06
+    }
+  }
+}

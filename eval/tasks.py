@@ -347,8 +347,8 @@ task(
     "m09",
     "dev",
     "multi",
-    "Create a task New Year greeting for the CEO of every customer in the logistics industry, "
-    "due 29 December 2026. Put it on the person, not on a deal.",
+    "Create a task New Year greeting on every contact who is a CEO at a customer in the logistics "
+    "industry, due 29 December 2026.",
 )
 def _(w: World) -> Expect:
     logistics = {i for i, r in w.snapshot["companies"].items() if r["industry"] == "Logistics"}
@@ -407,8 +407,8 @@ def _(w: World) -> Expect:
     "m12",
     "dev",
     "multi",
-    "Count the open deals whose expected close date has already passed and write the number in a "
-    "note on the company Dunmore Textiles.",
+    "Across all customers, count the open deals whose expected close date has already passed. "
+    "Write the number in a note on the company Dunmore Textiles.",
 )
 def _(w: World) -> Expect:
     late = w.open_deals(lambda r: r["close_date"] < TODAY.isoformat())
