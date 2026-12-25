@@ -22,5 +22,17 @@
     "spent": 0.2553,
     "currency": "RUB",
     "runs_with_unknown_cost": 0
+  },
+  "10-final-spoiled": {
+    "runs": 522,
+    "spent": 2.8706,
+    "currency": "RUB",
+    "runs_with_unknown_cost": 23
+  },
+  "11-final": {
+    "runs": 680,
+    "spent": 4.1733,
+    "currency": "RUB",
+    "runs_with_unknown_cost": 24
   }
 }

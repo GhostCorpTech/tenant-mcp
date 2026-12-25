@@ -31,9 +31,12 @@ TITLES = {
     "api-described": "As in the API, good descriptions",
     "task": "Shaped after tasks",
 }
+SHORT = {"api": "API, terse", "api-described": "API, described", "task": "task-shaped"}
 COMPARISONS = (("api-described", "api"), ("task", "api-described"), ("task", "api"))
 RESAMPLES = 10_000
-REPEATS = 3
+# How many repeats of each task count, per model. The lower one is explained in
+# docs/EVALUATION.md.
+REPEATS = {"gpt-6-luna": 3, "glm-5.3-flash": 2}
 
 type Run = dict[str, Any]
 type PerTask = dict[str, float]
@@ -54,6 +57,10 @@ def per_task(runs: list[Run], value: Callable[[Run], float]) -> PerTask:
 
 def interval(values: list[float]) -> list[float]:
     """95% percentile bootstrap over tasks."""
+    if set(values) == {1.0}:
+        # Resampling perfect scores gives perfect scores. The exact binomial bound does not
+        # pretend that 40 out of 40 proves certainty.
+        return [round(0.025 ** (1 / len(values)), 4), 1.0]
     rng = random.Random(20261225)
     n = len(values)
     means = sorted(statistics.fmean(rng.choices(values, k=n)) for _ in range(RESAMPLES))
@@ -83,6 +90,18 @@ def holm(p_values: list[float]) -> list[float]:
         worst = max(worst, min(1.0, (len(p_values) - rank) * p_values[i]))
         adjusted[i] = worst
     return adjusted
+
+
+def ratio_interval(ours: list[float], base: list[float]) -> list[float]:
+    """95% bootstrap interval of a ratio of means, resampling tasks in pairs."""
+    rng = random.Random(20261225)
+    n = len(ours)
+    ratios = []
+    for _ in range(RESAMPLES):
+        picked = rng.choices(range(n), k=n)
+        ratios.append(sum(ours[i] for i in picked) / sum(base[i] for i in picked))
+    ratios.sort()
+    return [round(ratios[int(RESAMPLES * q)], 4) for q in (0.025, 0.975)]
 
 
 def solved(run: Run) -> float:
@@ -127,16 +146,30 @@ def compare(better: PerTask, base: PerTask) -> dict[str, Any]:
     }
 
 
+def economy(ours: list[Run], base: list[Run]) -> dict[str, Any]:
+    """How much of a resource one toolset needs relative to another on the same tasks."""
+    out: dict[str, Any] = {}
+    measures: dict[str, Callable[[Run], float]] = {
+        "input_tokens": lambda r: r["usage"]["input"],
+        "tool_calls": lambda r: len(r["tool_uses"]),
+        "cost": lambda r: r["cost"] or 0,
+    }
+    for name, value in measures.items():
+        a, b = list(per_task(ours, value).values()), list(per_task(base, value).values())
+        out[name] = {"ratio": round(sum(a) / sum(b), 4), "ci": ratio_interval(a, b)}
+    return out
+
+
 def analyze() -> dict[str, Any]:
     every = load(FINAL)
-    runs = [r for r in every if "error" not in r]
+    runs = [r for r in every if "error" not in r and r["repeat"] < REPEATS[r["model"]]]
     models = sorted({r["model"] for r in runs})
     final_tasks = {task.id for task in TASKS if task.split == "final"}
     for model in models:
         for toolset in TOOLSETS:
             mine = [r for r in runs if (r["model"], r["toolset"]) == (model, toolset)]
             keys = {(r["task"], r["repeat"]) for r in mine}
-            if len(mine) != len(keys) or len(keys) != len(final_tasks) * REPEATS:
+            if len(mine) != len(keys) or len(keys) != len(final_tasks) * REPEATS[model]:
                 raise SystemExit(f"{model}/{toolset}: {len(mine)} runs, the design needs all")
 
     def select(toolset: str, model: str | None = None) -> list[Run]:
@@ -150,6 +183,7 @@ def analyze() -> dict[str, Any]:
             "toolset": a,
             "against": b,
             **compare(per_task(select(a, model), solved), per_task(select(b, model), solved)),
+            "economy": economy(select(a, model), select(b, model)),
         }
         for model in ([*models, None] if len(models) > 1 else models)
         for a, b in COMPARISONS
@@ -214,13 +248,33 @@ def comparison_table(r: dict[str, Any], _: str) -> str:
         "| Comparison | Model | Difference, points (95% CI) | p, Holm | Tasks better / worse |",
         "|---|---|---|---|---|",
     ]
-    short = {"api": "API, terse", "api-described": "API, described", "task": "task-shaped"}
     for row in r["comparisons"]:
         low, high = row["ci"]
         lines.append(
-            f"| {short[row['toolset']]} vs {short[row['against']]} | {row['scope']} | "
+            f"| {SHORT[row['toolset']]} vs {SHORT[row['against']]} | {row['scope']} | "
             f"{points(row['difference'])} ({points(low)} to {points(high)}) | "
             f"{row['p_holm']:.3f} | {row['tasks_better']} / {row['tasks_worse']} |"
+        )
+    return "\n".join(lines)
+
+
+def economy_table(r: dict[str, Any], _: str) -> str:
+    def change(cell: dict[str, Any]) -> str:
+        low, high = cell["ci"]
+        return (
+            f"{100 * (cell['ratio'] - 1):+.0f}% ({100 * (low - 1):+.0f} to {100 * (high - 1):+.0f})"
+        )
+
+    lines = [
+        "| Comparison | Model | Input tokens (95% CI) | Tool calls (95% CI) | Cost (95% CI) |",
+        "|---|---|---|---|---|",
+    ]
+    for row in r["comparisons"]:
+        cells = " | ".join(
+            change(row["economy"][k]) for k in ("input_tokens", "tool_calls", "cost")
+        )
+        lines.append(
+            f"| {SHORT[row['toolset']]} vs {SHORT[row['against']]} | {row['scope']} | {cells} |"
         )
     return "\n".join(lines)
 
@@ -254,6 +308,7 @@ def cost_table(r: dict[str, Any], _: str) -> str:
 BLOCKS: dict[str, Callable[[dict[str, Any], str], str]] = {
     "main": main_table,
     "comparisons": comparison_table,
+    "economy": economy_table,
     "kinds": kind_table,
     "costs": cost_table,
 }
@@ -261,12 +316,55 @@ DOCUMENTS = (
     ("README.md", "en"),
     ("README.ru.md", "ru"),
     ("docs/EVALUATION.md", "en"),
+    ("docs/CASE_STUDY.md", "en"),
+    ("docs/CASE_STUDY.ru.md", "ru"),
 )
-MARKER = re.compile(r"(<!-- table:(\w+) -->\n).*?(\n<!-- /table -->)", re.S)
+# The body may be empty, and must not run over the end of its own block.
+MARKER = re.compile(r"(<!-- table:(\w+) -->\n)(?:(?!<!--).*\n)*(<!-- /table -->)")
+
+
+VALUE = re.compile(r"(<!--=([\w-]+)-->).*?(<!--/-->)")
+
+
+def values(r: dict[str, Any]) -> dict[str, str]:
+    """Numbers quoted in running text, by name. "Both models" weighs every run equally."""
+
+    def less(cell: dict[str, Any]) -> str:
+        return f"{100 * (1 - cell['ratio']):.0f}%"
+
+    def less_range(cell: dict[str, Any]) -> str:
+        low, high = cell["ci"]
+        return f"{100 * (1 - high):.0f}–{100 * (1 - low):.0f}%"
+
+    rows = {
+        (row["toolset"], row["against"]): row
+        for row in r["comparisons"]
+        if row["scope"] == "both models"
+    }
+    shape, wording = rows["task", "api"], rows["api-described", "api"]
+    low, high = shape["ci"]
+    tokens = wording["economy"]["input_tokens"]
+    spent = json.loads((ROOT / "eval/experiments/ledger.json").read_text())
+    return {
+        "api": pct(r["pooled"]["api"]["solved"]),
+        "described": pct(r["pooled"]["api-described"]["solved"]),
+        "task": pct(r["pooled"]["task"]["solved"]),
+        "diff": points(shape["difference"]),
+        "diff-ci": f"{points(low)} to {points(high)}",
+        "tokens": less(shape["economy"]["input_tokens"]),
+        "tokens-ci": less_range(shape["economy"]["input_tokens"]),
+        "calls": less(shape["economy"]["tool_calls"]),
+        "calls-ci": less_range(shape["economy"]["tool_calls"]),
+        "described-tokens": f"{100 * (tokens['ratio'] - 1):.0f}%",
+        "runs": str(sum(t["runs"] for m in r["models"].values() for t in m.values())),
+        "spent": f"{sum(e['spent'] for e in spent.values()):.1f}",
+    }
 
 
 def render(text: str, results: dict[str, Any], lang: str) -> str:
-    return MARKER.sub(lambda m: m[1] + BLOCKS[m[2]](results, lang) + m[3], text)
+    text = MARKER.sub(lambda m: m[1] + BLOCKS[m[2]](results, lang) + "\n" + m[3], text)
+    known = values(results)
+    return VALUE.sub(lambda m: m[1] + known[m[2]] + m[3], text)
 
 
 def main() -> int:
