@@ -37,7 +37,10 @@ const ask = async (page, text) => {
 };
 const done = (page, n = 1) =>
   page.waitForFunction(
-    (count) => document.querySelectorAll(".result").length >= count,
+    (count) => {
+      if (document.querySelector("[role=alert]:not(:empty)")) throw new Error("a run failed");
+      return document.querySelectorAll(".result").length >= count;
+    },
     n,
     { timeout: 170_000 },
   );

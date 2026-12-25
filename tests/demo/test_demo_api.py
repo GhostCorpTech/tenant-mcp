@@ -170,7 +170,7 @@ async def test_spare_model_takes_over(demo: DemoStack) -> None:
     async with demo.browser(await demo.key()) as browser:
         await open_session(browser)
         notice = {"content": "本站仅限主流 Coding 客户端使用。当前客户端不支持。"}
-        demo.model.turns = [503, notice, finish("From the spare.")]
+        demo.model.turns = [503, notice, 503, finish("From the spare.")]
         done = last(await events(browser, "/api/runs", {"request": "Hello there"}), "done")
         assert (done["message"], done["models"]) == ("From the spare.", ["spare-model"])
 

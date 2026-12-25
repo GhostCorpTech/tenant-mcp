@@ -124,10 +124,11 @@ class Demo:
                     model,
                     s.llm_api_key,
                     max_tokens=2000,
-                    # A visitor is waiting: move on to the next model rather than insist.
-                    timeout_s=60,
-                    idle_timeout_s=20,
-                    retries=2,
+                    # Long silences are common, and a repeat usually helps sooner than the spare
+                    # model. A visitor is waiting, so not for as long as in the experiment.
+                    timeout_s=75,
+                    idle_timeout_s=25,
+                    retries=2 if last else 3,
                 )
             )
 
