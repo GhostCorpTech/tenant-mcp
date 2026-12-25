@@ -64,6 +64,11 @@ Clients on revision 2025-11-25 cannot be asked without a session, so they get a 
 under a role that cannot bypass it, composite foreign keys, and the same answer for a foreign and a
 missing record.
 
+The demo has a page that calls a tool with another company's record id and shows what each line of
+defence does alone:
+
+![Foreign and missing records get the same answer](media/foreign-dark.png)
+
 ## Code map
 
 | Path | What |

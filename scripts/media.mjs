@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { chromium, devices } = createRequire(import.meta.url)("playwright");
+const { chromium } = createRequire(import.meta.url)("playwright");
 const url = process.env.DEMO_URL;
 if (!url) throw new Error("set DEMO_URL to a demo link with a key");
 const out = new URL("../docs/media/", import.meta.url).pathname;
@@ -71,15 +71,6 @@ const shots = {
     await page.click("text=Read the deal");
     await page.waitForSelector(".answers");
     await page.screenshot({ path: `${out}foreign-dark.png` });
-  },
-  async phone() {
-    const { deviceScaleFactor, ...phone } = devices["iPhone 13"];
-    const page = await open({ ...phone, deviceScaleFactor: 2 });
-    await ask(page, "Move all overdue tasks to tomorrow");
-    await page.waitForSelector(".question .primary, .result", { timeout: 120_000 });
-    await page.screenshot({ path: `${out}phone.png` });
-    if (await page.$(".question .primary")) await page.click(".question .primary");
-    await done(page);
   },
   async gif() {
     const page = await open({

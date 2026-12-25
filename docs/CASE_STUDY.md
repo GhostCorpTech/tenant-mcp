@@ -24,6 +24,8 @@ the reminders and reports. In our demo this took about twenty seconds and a smal
 You write: "Delete Dunmore Textiles." The agent stops. You see a question: delete the company, and with
 it two contacts, two deals and two notes? Nothing happens until you answer.
 
+![The server asks before deleting a company](media/confirm-dark.png)
+
 ## What we did about the fears
 
 **"It will show somebody else's data."** Two independent barriers keep companies apart. We wrote a

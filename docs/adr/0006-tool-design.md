@@ -14,6 +14,10 @@ fewer input tokens and tool calls than the terse API set, and half the tokens of
 The failures of the API sets concentrate where a question needs a join ("deals without an open task") or
 where many small writes follow each other.
 
+The same request in the demo, with both designs side by side:
+
+![Left, 41 tools: each task is created by a call of its own. Right, 11 tools: two calls](../media/compare-light.png)
+
 ## Decision
 
 `/mcp` serves the task-shaped set. The API sets stay in the code for the comparison, behind the `TOOLSETS`

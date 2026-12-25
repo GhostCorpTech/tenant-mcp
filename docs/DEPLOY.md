@@ -3,6 +3,8 @@
 One server with Docker. Only the `web` container is published, on loopback. The MCP endpoint, the
 authorization server and the database stay inside the compose network.
 
+![The agent has created reminders, the records it touched come first](media/agent-light.png)
+
 ## Needs
 
 | | |
