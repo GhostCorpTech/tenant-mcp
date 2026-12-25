@@ -1,0 +1,137 @@
+# The public demo. Only `web` is published, on loopback, for the outer proxy; the MCP endpoint and
+# the authorization server stay inside.
+#   docker compose -f docker-compose.demo.yml up -d --build --wait
+name: tenant-mcp-demo
+
+x-app: &app
+  build: .
+  image: tenant-mcp:demo
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "1", memory: 384M } } }
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["tenant-mcp", "migrate"]
+    environment:
+      SUPERUSER_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres/postgres
+      CRM_APP_PASSWORD: ${CRM_APP_PASSWORD:?}
+      CRM_ADMIN_PASSWORD: ${CRM_ADMIN_PASSWORD:?}
+      DEMO_APP_PASSWORD: ${DEMO_APP_PASSWORD:?}
+      HYDRA_DB_PASSWORD: ${HYDRA_DB_PASSWORD:?}
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+    deploy: { resources: { limits: { cpus: "0.5", memory: 192M } } }
+
+  hydra-migrate:
+    image: oryd/hydra:v26.2.0
+    command: ["migrate", "sql", "up", "--read-from-env", "--yes"]
+    environment: &hydra-env
+      DSN: postgres://hydra:${HYDRA_DB_PASSWORD}@postgres/hydra?sslmode=disable&max_conns=5
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "0.5", memory: 128M } } }
+
+  hydra:
+    image: oryd/hydra:v26.2.0
+    # Plain http is confined to this compose network; nothing here is published.
+    command: ["serve", "all", "--dev"]
+    restart: unless-stopped
+    environment:
+      <<: *hydra-env
+      SECRETS_SYSTEM: ${HYDRA_SYSTEM_SECRET:?}
+      URLS_SELF_ISSUER: http://hydra:4444/
+      STRATEGIES_ACCESS_TOKEN: jwt
+      TTL_ACCESS_TOKEN: 10m
+      LOG_LEVEL: warn
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4445/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      hydra-migrate: { condition: service_completed_successfully }
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "0.5", memory: 128M } } }
+
+  mcp:
+    <<: *app
+    command: ["tenant-mcp", "serve"]
+    environment:
+      DATABASE_URL: postgresql://crm_app:${CRM_APP_PASSWORD}@postgres/postgres
+      MCP_PUBLIC_URL: http://balancer:8000
+      OAUTH_ISSUER: http://hydra:4444/
+      REQUEST_STATE_KEYS: ${REQUEST_STATE_KEYS:?}
+      TOOLSETS: task,api
+      DB_POOL_SIZE: "5"
+    depends_on:
+      hydra: { condition: service_healthy }
+    deploy:
+      replicas: 3
+      resources: { limits: { cpus: "0.5", memory: 160M } }
+
+  balancer:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    volumes: ["./deploy/nginx-mcp.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      mcp: { condition: service_healthy }
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "0.25", memory: 32M } } }
+
+  api:
+    <<: *app
+    command: ["tenant-mcp", "demo"]
+    environment:
+      DEMO_DATABASE_URL: postgresql://demo_app:${DEMO_APP_PASSWORD}@postgres/postgres
+      CRM_ADMIN_DATABASE_URL: postgresql://crm_admin:${CRM_ADMIN_PASSWORD}@postgres/postgres
+      CRM_APP_DATABASE_URL: postgresql://crm_app:${CRM_APP_PASSWORD}@postgres/postgres
+      MCP_URL: http://balancer:8000
+      MCP_PUBLIC_URL: http://balancer:8000
+      HYDRA_ADMIN_URL: http://hydra:4445
+      HYDRA_TOKEN_URL: http://hydra:4444/oauth2/token
+      LLM_BASE_URL: ${LLM_BASE_URL:?}
+      LLM_API_KEY: ${LLM_API_KEY:?}
+      LLM_MODEL: ${LLM_MODEL:?}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
+      LLM_PRICES_USD: ${LLM_PRICES_USD:?}
+      DEMO_PUBLIC_URL: ${DEMO_PUBLIC_URL:-}
+      DEMO_DAILY_BUDGET_USD: ${DEMO_DAILY_BUDGET_USD:-1}
+      DEMO_KEY_DAILY_RUNS: ${DEMO_KEY_DAILY_RUNS:-20}
+      DEMO_SERVER_DAILY_RUNS: ${DEMO_SERVER_DAILY_RUNS:-200}
+      DEMO_KEY_DAYS: ${DEMO_KEY_DAYS:-30}
+    depends_on:
+      balancer: { condition: service_started }
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  web:
+    build: ./web
+    image: tenant-mcp-web:demo
+    restart: unless-stopped
+    ports: ["127.0.0.1:${DEMO_PORT:?}:80"]
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "0.25", memory: 32M } } }
+
+volumes:
+  postgres:
