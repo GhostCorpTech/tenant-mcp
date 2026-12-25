@@ -297,7 +297,7 @@ export function App() {
             onReadOnly={setReadOnly}
             max={max}
           />
-          <Crm state={state} changes={changes} />
+          <Crm state={state} changes={changes} running={busy} />
         </main>
       ) : view === "compare" ? (
         <Compare

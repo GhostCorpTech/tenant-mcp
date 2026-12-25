@@ -39,7 +39,7 @@ export function ChangeList(props: { changes: Change[]; state?: State; limit?: nu
   );
 }
 
-export function Crm(props: { state: State; changes: Change[] | null }) {
+export function Crm(props: { state: State; changes: Change[] | null; running: boolean }) {
   const t = useTexts();
   const locale = useContext(Language);
   const [table, setTable] = useState<Table>("deals");
@@ -132,7 +132,7 @@ export function Crm(props: { state: State; changes: Change[] | null }) {
 
   return (
     <section className="crm" aria-label={t.crm}>
-      {changes && (
+      {changes && (changes.length > 0 || !props.running) && (
         <div className="lastrun" aria-live="polite">
           <p className="caption">{changes.length ? t.changed : t.nothingChanged}</p>
           {changes.length > 0 && <ChangeList changes={changes} state={state} limit={4} />}

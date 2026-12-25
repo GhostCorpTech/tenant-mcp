@@ -1,5 +1,5 @@
 import { useTexts } from "../context";
-import type { Report, Step } from "../types";
+import type { Report, Run, Step } from "../types";
 
 function short(value: unknown): string {
   const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -89,5 +89,17 @@ export function Result({ report }: { report: Report }) {
         {t.tokens} · {cost} · {report.models.join(", ")}
       </p>
     </div>
+  );
+}
+
+/** Not shown while the server waits for the person: nobody is thinking then. */
+export function Thinking({ run }: { run: Run }) {
+  const t = useTexts();
+  const last = run.steps.at(-1);
+  if (last?.kind === "question" && last.allowed === undefined) return null;
+  return (
+    <p className="thinking">
+      {t.thinking} {run.thinking || 1}
+    </p>
   );
 }

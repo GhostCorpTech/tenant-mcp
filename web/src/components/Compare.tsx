@@ -2,7 +2,7 @@ import { useTexts } from "../context";
 import type { Run, Side } from "../types";
 import { Composer } from "./Agent";
 import { ChangeList } from "./Crm";
-import { Result, Steps } from "./Steps";
+import { Result, Steps, Thinking } from "./Steps";
 
 export type Pair = Record<Side, Run>;
 
@@ -46,9 +46,7 @@ export function Compare(props: {
                 ) : run.failure ? (
                   <p className="problem">{run.failure}</p>
                 ) : (
-                  <p className="thinking">
-                    {t.thinking} {run.thinking || 1}
-                  </p>
+                  <Thinking run={run} />
                 )}
                 <Steps steps={run.steps} onAnswer={props.onAnswer} />
               </section>

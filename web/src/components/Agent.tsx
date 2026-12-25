@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTexts } from "../context";
 import type { Run } from "../types";
-import { Result, Steps } from "./Steps";
+import { Result, Steps, Thinking } from "./Steps";
 
 export function Composer(props: {
   value: string;
@@ -102,9 +102,7 @@ export function Agent(props: {
                 {run.failure}
               </p>
             ) : (
-              <p className="thinking">
-                {t.thinking} {run.thinking || 1}
-              </p>
+              <Thinking run={run} />
             )}
           </article>
         ))}
