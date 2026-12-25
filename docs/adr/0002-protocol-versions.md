@@ -31,6 +31,9 @@ text that names the reason. It is never executed without a confirmation.
 * Official suite 0.2.0: `conformance/run.sh`, both revisions, in CI. `baseline.yml` lists the
   checks that need fixture tools or features this server does not have.
 * pi 1.11.0 with a real model answered a lookup question over both revisions.
+* pi 1.11.0 with pi-mcp-adapter 7.0.1 over 2026-07-28: showed the confirmation question to the
+  person and deleted the record after "yes". pi alone has no way to ask and reports that nothing was
+  deleted.
 * MCP Inspector 2.20.0 (CLI): tool call.
 
 ## Consequences

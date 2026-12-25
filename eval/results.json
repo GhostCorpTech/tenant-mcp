@@ -1,0 +1,555 @@
+{
+  "models": {
+    "glm-5.3-flash": {
+      "api": {
+        "runs": 80,
+        "tasks": 40,
+        "solved": 0.9625,
+        "solved_ci": [
+          0.9,
+          1.0
+        ],
+        "solved_by_kind": {
+          "simple": 1.0,
+          "multi": 1.0,
+          "trap": 0.8333
+        },
+        "runs_with_wrong_writes": 0.0375,
+        "tool_calls": 4.26,
+        "model_calls": 3.49,
+        "input_tokens": 19895,
+        "output_tokens": 501,
+        "cost_per_100": 0.992,
+        "median_seconds": 103.4
+      },
+      "api-described": {
+        "runs": 80,
+        "tasks": 40,
+        "solved": 1.0,
+        "solved_ci": [
+          0.9119,
+          1.0
+        ],
+        "solved_by_kind": {
+          "simple": 1.0,
+          "multi": 1.0,
+          "trap": 1.0
+        },
+        "runs_with_wrong_writes": 0.0,
+        "tool_calls": 4.59,
+        "model_calls": 3.54,
+        "input_tokens": 26341,
+        "output_tokens": 502,
+        "cost_per_100": 1.2931,
+        "median_seconds": 89.3
+      },
+      "task": {
+        "runs": 80,
+        "tasks": 40,
+        "solved": 1.0,
+        "solved_ci": [
+          0.9119,
+          1.0
+        ],
+        "solved_by_kind": {
+          "simple": 1.0,
+          "multi": 1.0,
+          "trap": 1.0
+        },
+        "runs_with_wrong_writes": 0.0,
+        "tool_calls": 2.75,
+        "model_calls": 3.26,
+        "input_tokens": 12300,
+        "output_tokens": 401,
+        "cost_per_100": 0.7082,
+        "median_seconds": 86.5
+      }
+    },
+    "gpt-6-luna": {
+      "api": {
+        "runs": 120,
+        "tasks": 40,
+        "solved": 0.9833,
+        "solved_ci": [
+          0.95,
+          1.0
+        ],
+        "solved_by_kind": {
+          "simple": 1.0,
+          "multi": 0.9683,
+          "trap": 1.0
+        },
+        "runs_with_wrong_writes": 0.0,
+        "tool_calls": 4.16,
+        "model_calls": 3.51,
+        "input_tokens": 22555,
+        "output_tokens": 302,
+        "cost_per_100": 0.38,
+        "median_seconds": 19.3
+      },
+      "api-described": {
+        "runs": 120,
+        "tasks": 40,
+        "solved": 0.95,
+        "solved_ci": [
+          0.8833,
+          1.0
+        ],
+        "solved_by_kind": {
+          "simple": 1.0,
+          "multi": 0.9206,
+          "trap": 0.963
+        },
+        "runs_with_wrong_writes": 0.0167,
+        "tool_calls": 3.83,
+        "model_calls": 3.56,
+        "input_tokens": 27806,
+        "output_tokens": 276,
+        "cost_per_100": 0.4102,
+        "median_seconds": 19.9
+      },
+      "task": {
+        "runs": 120,
+        "tasks": 40,
+        "solved": 0.9917,
+        "solved_ci": [
+          0.975,
+          1.0
+        ],
+        "solved_by_kind": {
+          "simple": 0.9667,
+          "multi": 1.0,
+          "trap": 1.0
+        },
+        "runs_with_wrong_writes": 0.0,
+        "tool_calls": 2.65,
+        "model_calls": 3.31,
+        "input_tokens": 14600,
+        "output_tokens": 210,
+        "cost_per_100": 0.2522,
+        "median_seconds": 16.5
+      }
+    }
+  },
+  "pooled": {
+    "api": {
+      "runs": 200,
+      "tasks": 40,
+      "solved": 0.975,
+      "solved_ci": [
+        0.945,
+        1.0
+      ],
+      "solved_by_kind": {
+        "simple": 1.0,
+        "multi": 0.981,
+        "trap": 0.9333
+      },
+      "runs_with_wrong_writes": 0.015,
+      "tool_calls": 4.2,
+      "model_calls": 3.5,
+      "input_tokens": 21491,
+      "output_tokens": 381,
+      "cost_per_100": 0.6248,
+      "median_seconds": 26.5
+    },
+    "api-described": {
+      "runs": 200,
+      "tasks": 40,
+      "solved": 0.97,
+      "solved_ci": [
+        0.93,
+        1.0
+      ],
+      "solved_by_kind": {
+        "simple": 1.0,
+        "multi": 0.9524,
+        "trap": 0.9778
+      },
+      "runs_with_wrong_writes": 0.01,
+      "tool_calls": 4.13,
+      "model_calls": 3.55,
+      "input_tokens": 27220,
+      "output_tokens": 366,
+      "cost_per_100": 0.7634,
+      "median_seconds": 27.8
+    },
+    "task": {
+      "runs": 200,
+      "tasks": 40,
+      "solved": 0.995,
+      "solved_ci": [
+        0.985,
+        1.0
+      ],
+      "solved_by_kind": {
+        "simple": 0.98,
+        "multi": 1.0,
+        "trap": 1.0
+      },
+      "runs_with_wrong_writes": 0.0,
+      "tool_calls": 2.69,
+      "model_calls": 3.29,
+      "input_tokens": 13680,
+      "output_tokens": 287,
+      "cost_per_100": 0.4346,
+      "median_seconds": 21.3
+    }
+  },
+  "comparisons": [
+    {
+      "scope": "glm-5.3-flash",
+      "toolset": "api-described",
+      "against": "api",
+      "difference": 0.0375,
+      "ci": [
+        0.0,
+        0.1
+      ],
+      "p": 0.4966,
+      "tasks_better": 2,
+      "tasks_worse": 0,
+      "economy": {
+        "input_tokens": {
+          "ratio": 1.324,
+          "ci": [
+            1.2753,
+            1.3748
+          ]
+        },
+        "tool_calls": {
+          "ratio": 1.0762,
+          "ci": [
+            0.9153,
+            1.2367
+          ]
+        },
+        "cost": {
+          "ratio": 1.3035,
+          "ci": [
+            1.2192,
+            1.3995
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "glm-5.3-flash",
+      "toolset": "task",
+      "against": "api-described",
+      "difference": 0.0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "p": 1.0,
+      "tasks_better": 0,
+      "tasks_worse": 0,
+      "economy": {
+        "input_tokens": {
+          "ratio": 0.4669,
+          "ci": [
+            0.4442,
+            0.489
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.5995,
+          "ci": [
+            0.3668,
+            0.8874
+          ]
+        },
+        "cost": {
+          "ratio": 0.5477,
+          "ci": [
+            0.5133,
+            0.5816
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "glm-5.3-flash",
+      "toolset": "task",
+      "against": "api",
+      "difference": 0.0375,
+      "ci": [
+        0.0,
+        0.1
+      ],
+      "p": 0.4966,
+      "tasks_better": 2,
+      "tasks_worse": 0,
+      "economy": {
+        "input_tokens": {
+          "ratio": 0.6182,
+          "ci": [
+            0.58,
+            0.6542
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.6452,
+          "ci": [
+            0.4435,
+            0.875
+          ]
+        },
+        "cost": {
+          "ratio": 0.7139,
+          "ci": [
+            0.652,
+            0.7803
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "gpt-6-luna",
+      "toolset": "api-described",
+      "against": "api",
+      "difference": -0.0333,
+      "ci": [
+        -0.075,
+        0.0
+      ],
+      "p": 0.2523,
+      "tasks_better": 0,
+      "tasks_worse": 3,
+      "economy": {
+        "input_tokens": {
+          "ratio": 1.2328,
+          "ci": [
+            1.1622,
+            1.2992
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.9218,
+          "ci": [
+            0.8575,
+            0.9774
+          ]
+        },
+        "cost": {
+          "ratio": 1.0795,
+          "ci": [
+            0.9356,
+            1.2424
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "gpt-6-luna",
+      "toolset": "task",
+      "against": "api-described",
+      "difference": 0.0417,
+      "ci": [
+        -0.0083,
+        0.1083
+      ],
+      "p": 0.3714,
+      "tasks_better": 3,
+      "tasks_worse": 1,
+      "economy": {
+        "input_tokens": {
+          "ratio": 0.5251,
+          "ci": [
+            0.4958,
+            0.5563
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.6913,
+          "ci": [
+            0.4929,
+            0.8952
+          ]
+        },
+        "cost": {
+          "ratio": 0.6147,
+          "ci": [
+            0.531,
+            0.7142
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "gpt-6-luna",
+      "toolset": "task",
+      "against": "api",
+      "difference": 0.0083,
+      "ci": [
+        -0.025,
+        0.05
+      ],
+      "p": 1.0,
+      "tasks_better": 1,
+      "tasks_worse": 1,
+      "economy": {
+        "input_tokens": {
+          "ratio": 0.6473,
+          "ci": [
+            0.6024,
+            0.6929
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.6373,
+          "ci": [
+            0.4518,
+            0.8352
+          ]
+        },
+        "cost": {
+          "ratio": 0.6636,
+          "ci": [
+            0.5616,
+            0.7855
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "both models",
+      "toolset": "api-described",
+      "against": "api",
+      "difference": -0.005,
+      "ci": [
+        -0.035,
+        0.025
+      ],
+      "p": 1.0,
+      "tasks_better": 1,
+      "tasks_worse": 2,
+      "economy": {
+        "input_tokens": {
+          "ratio": 1.2666,
+          "ci": [
+            1.2136,
+            1.3135
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.9845,
+          "ci": [
+            0.8983,
+            1.0611
+          ]
+        },
+        "cost": {
+          "ratio": 1.2218,
+          "ci": [
+            1.1453,
+            1.3031
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "both models",
+      "toolset": "task",
+      "against": "api-described",
+      "difference": 0.025,
+      "ci": [
+        -0.005,
+        0.065
+      ],
+      "p": 0.3714,
+      "tasks_better": 3,
+      "tasks_worse": 1,
+      "economy": {
+        "input_tokens": {
+          "ratio": 0.5026,
+          "ci": [
+            0.4795,
+            0.5252
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.6505,
+          "ci": [
+            0.4348,
+            0.8871
+          ]
+        },
+        "cost": {
+          "ratio": 0.5693,
+          "ci": [
+            0.5289,
+            0.612
+          ]
+        }
+      },
+      "p_holm": 1.0
+    },
+    {
+      "scope": "both models",
+      "toolset": "task",
+      "against": "api",
+      "difference": 0.02,
+      "ci": [
+        -0.005,
+        0.055
+      ],
+      "p": 0.3738,
+      "tasks_better": 3,
+      "tasks_worse": 1,
+      "economy": {
+        "input_tokens": {
+          "ratio": 0.6366,
+          "ci": [
+            0.5972,
+            0.6739
+          ]
+        },
+        "tool_calls": {
+          "ratio": 0.6405,
+          "ci": [
+            0.452,
+            0.8454
+          ]
+        },
+        "cost": {
+          "ratio": 0.6955,
+          "ci": [
+            0.6249,
+            0.7681
+          ]
+        }
+      },
+      "p_holm": 1.0
+    }
+  ],
+  "provider_errors": {
+    "glm-5.3-flash": 24,
+    "gpt-6-luna": 0
+  },
+  "prices": {
+    "date": "2026-12-25",
+    "currency": "RUB",
+    "per": "1M tokens",
+    "models": {
+      "gpt-6-luna": {
+        "input": 0.59,
+        "output": 2.93,
+        "cached": 0.06
+      },
+      "glm-5.3-flash": {
+        "input": 0.52,
+        "output": 1.71,
+        "cached": 0.05
+      }
+    }
+  }
+}

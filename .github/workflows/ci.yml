@@ -23,8 +23,19 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      - run: uv run mypy eval loadtest
       - name: Tests against a real Postgres (testcontainers)
         run: uv run pytest --cov
+
+  numbers:
+    name: Published numbers match the committed runs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+      - run: uv run python -m eval.analyze --check
+      - run: uv run python -m loadtest.report --check
 
   conformance:
     name: Official MCP conformance suite
@@ -61,6 +72,15 @@ jobs:
       - run: docker compose up -d --no-build --wait
       - name: Sign in, consent, refresh, refuse
         run: STACK=1 uv run pytest tests/stack
+      - name: Lost answers are not written twice
+        run: uv run python -m loadtest.run lost
       - name: Logs
         if: failure()
         run: docker compose logs --no-color | tail -200
+
+  demo:
+    name: Demo deployment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/smoke-demo.sh

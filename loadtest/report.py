@@ -11,7 +11,7 @@ from typing import Any
 
 ROOT = Path(__file__).parent.parent
 RESULTS = Path(__file__).parent / "results"
-MARKER = re.compile(r"(<!-- load:(\w+) -->\n).*?(\n<!-- /load -->)", re.S)
+MARKER = re.compile(r"(<!-- load:(\w+) -->\n)(?:(?!<!--).*\n)*(<!-- /load -->)")
 DOCUMENTS = ("README.md", "README.ru.md", "docs/EVALUATION.md")
 
 
@@ -80,7 +80,7 @@ def main() -> int:
         if not path.exists():
             continue
         text = path.read_text(encoding="utf-8")
-        wanted = MARKER.sub(lambda m: m[1] + tables[m[2]] + m[3], text)
+        wanted = MARKER.sub(lambda m: m[1] + tables[m[2]] + "\n" + m[3], text)
         if wanted != text:
             stale = True
             print(f"{'differs from' if check else 'updated from'} the results: {name}")

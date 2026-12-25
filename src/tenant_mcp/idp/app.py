@@ -1,5 +1,9 @@
 """Hydra asks two questions: who is this, and what do they allow the application to do.
 
+It also needs help with registration: Hydra 26.2 answers with `"contacts": null`, and the official
+TypeScript SDK, which many MCP clients are built on, refuses that answer. `/register` passes the
+request on and leaves the nulls out.
+
 Hydra 26.2 ignores the `resource` parameter that MCP clients send (RFC 8707) and would issue a
 token without an audience. The consent step fills the gap: it reads `resource` from the original
 request, refuses unknown ones and grants it as the audience.
@@ -34,6 +38,7 @@ SCOPE_TEXT = {
     "crm:write": "Create, change and delete them",
     "offline_access": "Stay connected without signing in again",
 }
+INTERACTIVE_GRANTS = {"authorization_code", "refresh_token"}
 MAX_FAILURES = 5
 FAILURE_WINDOW_S = 300
 
@@ -76,6 +81,7 @@ def page(title: str, body: str, status: int = 200) -> HTMLResponse:
 class IdpSettings:
     database_url: str
     hydra_admin_url: str
+    hydra_public_url: str
     # Audiences a token may be issued for: the MCP endpoints of this installation.
     resources: frozenset[str]
 
@@ -228,6 +234,24 @@ def build_idp(settings: IdpSettings) -> Starlette:
             f'<button class="no" name="verdict" value="deny">Deny</button></form>',
         )
 
+    async def register(request: Request) -> Response:
+        """Dynamic client registration for applications that act for a person."""
+        try:
+            wanted = await request.json()
+        except ValueError:
+            wanted = None
+        if not isinstance(wanted, dict):
+            return JSONResponse({"error": "invalid_client_metadata"}, 400)
+        grants = wanted.get("grant_types") or ["authorization_code"]
+        if not set(grants) <= INTERACTIVE_GRANTS:
+            reason = "only authorization_code and refresh_token are open for registration"
+            body = {"error": "invalid_client_metadata", "error_description": reason}
+            return JSONResponse(body, 400)
+        url = f"{settings.hydra_public_url.rstrip('/')}/oauth2/register"
+        answer = await hydra.http.post(url, json=wanted)
+        body = {name: value for name, value in answer.json().items() if value is not None}
+        return JSONResponse(body, answer.status_code, {"Cache-Control": "no-store"})
+
     async def on_error(_: Request, exc: Exception) -> Response:
         logger.warning("authorization server refused: %s", type(exc).__name__)
         return page(
@@ -245,6 +269,7 @@ def build_idp(settings: IdpSettings) -> Starlette:
         routes=[
             Route("/login", login, methods=["GET", "POST"]),
             Route("/consent", consent, methods=["GET", "POST"]),
+            Route("/register", register, methods=["POST"]),
             Route("/healthz", lambda _: JSONResponse({"status": "ok"})),
         ],
         exception_handlers={httpx2.HTTPStatusError: on_error},
