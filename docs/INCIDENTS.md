@@ -50,3 +50,22 @@ clients an endpoint serves is its decision.
 **Lesson.** Status 200 and a valid format do not mean that the model answered. If an endpoint sits
 between you and the model, look at the raw text of failures before drawing conclusions about the
 model.
+
+## 3. A null in somebody else's answer locked out most clients (2026-12-25)
+
+**Symptom.** Our own OAuth tests were green and pi's built-in MCP client signed in without trouble.
+pi with `pi-mcp-adapter` did not get past the first step: "contacts: expected array, received null".
+
+**Cause.** Hydra 26.2 answers a client registration with `"contacts": null` when the client sent no
+contacts. The adapter uses the official TypeScript SDK, which expects an array or nothing. The
+Python SDK, which our tests use, accepts the null. Every client built on the TypeScript SDK would
+have failed the same way.
+
+**Change.** The sign-in app got a `/register` endpoint, and the metadata of Hydra points there. It
+passes the request to Hydra, leaves nulls out of the answer, and opens registration only for grants
+that involve a person. A stack test checks both answers, ours and the bare one, so we will know when
+the workaround is no longer needed. After that the same client signed in, asked for a delete, showed
+our question to the person and carried the delete out.
+
+**Lesson.** A test suite with one client library proves that this library works. Try at least one
+client written by somebody else on another SDK.

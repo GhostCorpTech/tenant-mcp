@@ -140,6 +140,7 @@ def _idp_settings(env: Mapping[str, str]) -> IdpSettings:
     return IdpSettings(
         database_url=env["DATABASE_URL"],
         hydra_admin_url=env["HYDRA_ADMIN_URL"],
+        hydra_public_url=env["HYDRA_PUBLIC_URL"],
         resources=frozenset(url.strip() for url in env["OAUTH_RESOURCES"].split(",")),
     )
 

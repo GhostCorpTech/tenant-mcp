@@ -140,6 +140,26 @@ async def test_consent_refuses_a_resource_that_is_not_ours() -> None:
     assert refused.json()["error"] == ["invalid_target"]
 
 
+async def test_registration_answer_has_no_nulls() -> None:
+    """The official TypeScript SDK refuses `"contacts": null`, which Hydra sends."""
+    wanted = {
+        "client_name": "Nulls",
+        "redirect_uris": ["http://127.0.0.1/callback"],
+        "token_endpoint_auth_method": "none",
+    }
+    async with httpx2.AsyncClient() as http:
+        metadata = (await http.get(f"{HYDRA_URL}/.well-known/oauth-authorization-server")).json()
+        ours = await http.post(metadata["registration_endpoint"], json=wanted)
+        bare = await http.post(f"{HYDRA_URL}/oauth2/register", json=wanted)
+        machine = {**wanted, "grant_types": ["client_credentials"]}
+        refused = await http.post(metadata["registration_endpoint"], json=machine)
+    assert ours.status_code == 201
+    assert ours.json()["client_id"]
+    assert None not in ours.json().values()
+    assert bare.json()["contacts"] is None  # when Hydra stops doing this, `/register` can go
+    assert refused.status_code == 400
+
+
 async def test_hydra_alone_would_issue_a_token_without_an_audience() -> None:
     """Why the consent step sets it. If Hydra learns RFC 8707, this test says so."""
     async with httpx2.AsyncClient() as http:

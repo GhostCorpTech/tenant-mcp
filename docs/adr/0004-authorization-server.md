@@ -31,6 +31,9 @@ Hydra. The difference in memory is larger than everything else in this stack tog
   empty audience. The consent step reads `resource` from the original request, refuses anything that
   is not one of our endpoints, and grants it as the audience. The MCP server refuses tokens without
   it, so a mistake here closes access instead of opening it.
+* Registration goes through our `/register`. Hydra answers with `"contacts": null`, and clients
+  built on the official TypeScript SDK refuse that ([incident 3](../INCIDENTS.md)). Only grants that
+  involve a person are open for registration there.
 * The tenant is not a token claim. It is looked up by subject on every request (ADR 0001).
 
 ## Evidence
@@ -39,7 +42,8 @@ Hydra. The difference in memory is larger than everything else in this stack tog
 * `tests/stack`: an unknown client registers, a person signs in and consents, tools work, a refresh
   keeps the audience, a foreign `resource` is refused. One test checks that Hydra alone still
   ignores `resource`; when that changes, the test fails and the workaround can go.
-* pi 1.11.0 signed in through the same path on both protocol revisions.
+* pi 1.11.0 signed in through the same path on both protocol revisions, and so did pi with
+  pi-mcp-adapter 7.0.1, which is built on the TypeScript SDK.
 
 ## Consequences
 
