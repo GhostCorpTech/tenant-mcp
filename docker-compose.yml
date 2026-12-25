@@ -1,0 +1,122 @@
+# The whole system on a laptop, with sample companies and accounts (alice/alice, bob/bob,
+# victor/victor). Passwords below are for this file only: every port is bound to loopback.
+#   docker compose up -d --build --wait
+#   MCP endpoint: http://127.0.0.1:8000/mcp
+
+x-app: &app
+  build: .
+  image: tenant-mcp:local
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: local-superuser
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "2", memory: 512M } } }
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["tenant-mcp", "migrate", "--sample-accounts"]
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:local-superuser@postgres/postgres
+      CRM_APP_PASSWORD: local-app
+      CRM_ADMIN_PASSWORD: local-admin
+      IDP_APP_PASSWORD: local-idp
+      HYDRA_DB_PASSWORD: local-hydra
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  hydra-migrate:
+    image: oryd/hydra:v26.2.0
+    command: ["migrate", "sql", "up", "--read-from-env", "--yes"]
+    environment: &hydra-env
+      DSN: postgres://hydra:local-hydra@postgres/hydra?sslmode=disable&max_conns=5
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  hydra:
+    image: oryd/hydra:v26.2.0
+    # --dev allows plain http, which is fine on loopback only.
+    command: ["serve", "all", "--dev"]
+    restart: unless-stopped
+    environment:
+      <<: *hydra-env
+      SECRETS_SYSTEM: local-only-secret-of-32-characters
+      URLS_SELF_ISSUER: http://127.0.0.1:4444/
+      URLS_LOGIN: http://127.0.0.1:4455/login
+      URLS_CONSENT: http://127.0.0.1:4455/consent
+      STRATEGIES_ACCESS_TOKEN: jwt
+      OIDC_DYNAMIC_CLIENT_REGISTRATION_ENABLED: "true"
+      WEBFINGER_OIDC_DISCOVERY_CLIENT_REGISTRATION_URL: http://127.0.0.1:4444/oauth2/register
+      OAUTH2_PKCE_ENFORCED_FOR_PUBLIC_CLIENTS: "true"
+      TTL_ACCESS_TOKEN: 10m
+      TTL_REFRESH_TOKEN: 720h
+      LOG_LEVEL: warn
+    ports: ["127.0.0.1:4444:4444"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4445/health/ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    depends_on:
+      hydra-migrate: { condition: service_completed_successfully }
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "1", memory: 128M } } }
+
+  idp:
+    <<: *app
+    command: ["tenant-mcp", "idp"]
+    environment:
+      DATABASE_URL: postgresql://idp_app:local-idp@postgres/postgres
+      HYDRA_ADMIN_URL: http://hydra:4445
+      OAUTH_RESOURCES: http://127.0.0.1:8000/mcp
+    ports: ["127.0.0.1:4455:8000"]
+    depends_on:
+      hydra: { condition: service_healthy }
+    deploy: { resources: { limits: { cpus: "0.5", memory: 192M } } }
+
+  mcp:
+    <<: *app
+    command: ["tenant-mcp", "serve"]
+    environment:
+      DATABASE_URL: postgresql://crm_app:local-app@postgres/postgres
+      MCP_PUBLIC_URL: http://127.0.0.1:8000
+      OAUTH_ISSUER: http://127.0.0.1:4444/
+      OAUTH_JWKS_URL: http://hydra:4444/.well-known/jwks.json
+      REQUEST_STATE_KEYS: local-only-request-state-key-32-chars
+    depends_on:
+      hydra: { condition: service_healthy }
+    deploy:
+      replicas: 3
+      resources: { limits: { cpus: "1", memory: 192M } }
+
+  nginx:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    volumes: ["./deploy/nginx-local.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      mcp: { condition: service_healthy }
+    logging: *logging
+    deploy: { resources: { limits: { cpus: "0.5", memory: 64M } } }
+
+volumes:
+  postgres:

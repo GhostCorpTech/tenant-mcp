@@ -18,9 +18,33 @@ async def test_list_is_stable_public_and_free_of_schema_noise(tools: Caller) -> 
     schema = next(t for t in first.tools if t.name == "search_deals").input_schema
     assert schema["additionalProperties"] is False
     assert schema["properties"]["min_amount"] == {
+        "anyOf": [{"type": "number"}, {"type": "null"}],
+        "default": None,
         "description": "Amount at least this, inclusive.",
-        "type": "number",
     }
+
+
+async def test_null_means_not_passed(tools: Caller) -> None:
+    """Some endpoints force the model to fill in every argument (docs/INCIDENTS.md)."""
+    everything = {"text": None, "company_id": None, "stages": None, "min_amount": None}
+    assert await tools.ok("search_deals", **everything) == await tools.ok("search_deals")
+    deal = (await tools.ok("search_deals"))["deals"][0]
+    changed = await tools.ok(
+        "update_deals",
+        deal_ids=[deal["id"]],
+        stage="won",
+        amount=None,
+        close_date=None,
+        title=None,
+        contact_id=None,
+    )
+    after = changed["updated"][0]
+    assert after["stage"] == "won"
+    assert (after["title"], after["amount"], after["close_date"]) == (
+        deal["title"],
+        deal["amount"],
+        deal["close_date"],
+    )
 
 
 async def test_an_ambiguous_name_returns_every_match(tools: Caller) -> None:
@@ -45,6 +69,11 @@ async def test_totals_cover_all_matches(tools: Caller) -> None:
     found = await tools.ok("search_deals", stages=["won"])
     assert found["total_amount"] == sum(deal["amount"] for deal in found["deals"])
     assert {deal["stage"] for deal in found["deals"]} == {"won"}
+
+
+async def test_deals_can_be_sorted_by_amount(tools: Caller) -> None:
+    amounts = [d["amount"] for d in (await tools.ok("search_deals", sort="largest"))["deals"]]
+    assert amounts == sorted(amounts, reverse=True)
 
 
 async def test_customer_card_gathers_everything(tools: Caller) -> None:

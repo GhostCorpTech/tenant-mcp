@@ -9,8 +9,9 @@ from pydantic import Field, model_validator
 
 from tenant_mcp.crm.errors import InvalidInputError
 from tenant_mcp.crm.queries import CrmQueries
-from tenant_mcp.crm.store import Record
-from tenant_mcp.server.tools import Args, Toolset, ToolSpec
+from tenant_mcp.crm.store import Entity, Record
+from tenant_mcp.server.confirmations import confirm_bulk_change, confirm_delete
+from tenant_mcp.server.tools import Args, Confirmation, Toolset, ToolSpec
 
 type Stage = Literal["lead", "qualified", "proposal", "negotiation", "won", "lost"]
 type Ids = Annotated[list[int], Field(min_length=1, max_length=50)]
@@ -62,10 +63,14 @@ class SearchDeals(Args):
     without_open_tasks: Annotated[
         bool, Field(description="Only deals nobody has a next step for: no open task at all.")
     ] = False
+    sort: Annotated[
+        Literal["close_date", "largest", "smallest"],
+        Field(description="Soonest close date first, or by amount."),
+    ] = "close_date"
 
 
 async def search_deals(crm: CrmQueries, args: SearchDeals) -> Record:
-    return await crm.search_deals(**args.model_dump(), only_open=args.stages is None, limit=100)
+    return await crm.search_deals(**args.model_dump(), only_open=not args.stages, limit=100)
 
 
 class SearchTasks(Args):
@@ -185,6 +190,11 @@ async def update_deals(crm: CrmQueries, args: UpdateDeals) -> Record:
     return {"updated": await crm.update_many("deal", args.deal_ids, fields)}
 
 
+async def confirm_update_deals(crm: CrmQueries, args: UpdateDeals) -> Confirmation | None:
+    fields = args.model_dump(mode="json", exclude={"deal_ids"}, exclude_unset=True)
+    return await confirm_bulk_change(crm, "deal", args.deal_ids, fields)
+
+
 class CreateTasks(Args):
     title: Annotated[str, Field(min_length=1, description="What has to be done.")]
     due_date: Annotated[dt.date | None, Field(description="Due date, YYYY-MM-DD.")] = None
@@ -227,6 +237,11 @@ async def update_tasks(crm: CrmQueries, args: UpdateTasks) -> Record:
     return {"updated": await crm.update_many("task", args.task_ids, fields)}
 
 
+async def confirm_update_tasks(crm: CrmQueries, args: UpdateTasks) -> Confirmation | None:
+    fields = args.model_dump(mode="json", exclude={"task_ids"}, exclude_unset=True)
+    return await confirm_bulk_change(crm, "task", args.task_ids, fields)
+
+
 class SaveNote(Args):
     body: Annotated[str, Field(min_length=1, description="Text of the note.")]
     note_id: Annotated[int | None, Field(description="Set to replace an existing note.")] = None
@@ -241,6 +256,23 @@ async def save_note(crm: CrmQueries, args: SaveNote) -> Record:
             raise InvalidInputError("a note cannot be moved: pass either note_id or a target")
         return await crm.update("note", args.note_id, {"body": args.body})
     return await crm.create("note", args.model_dump(exclude={"note_id"}))
+
+
+class DeleteRecords(Args):
+    kind: Annotated[
+        Literal["company", "contact", "deal", "task", "note"],
+        Field(description="Deleting a company also deletes its contacts, deals, tasks and notes."),
+    ]
+    ids: Annotated[Ids, Field(description="Records of this kind to delete.")]
+
+
+async def delete_records(crm: CrmQueries, args: DeleteRecords) -> Record:
+    kind: Entity = args.kind
+    return {"deleted": await crm.delete(kind, args.ids)}
+
+
+async def confirm_delete_records(crm: CrmQueries, args: DeleteRecords) -> Confirmation:
+    return await confirm_delete(crm, args.kind, args.ids)
 
 
 TASK_TOOLSET = Toolset(
@@ -289,6 +321,9 @@ TASK_TOOLSET = Toolset(
             SaveCustomer,
             save_customer,
             scope="crm:write",
+            creates=lambda a: bool(
+                (a.contact and a.contact.contact_id is None) or (a.company and not a.company_id)
+            ),
         ),
         ToolSpec(
             "create_deal",
@@ -296,6 +331,7 @@ TASK_TOOLSET = Toolset(
             CreateDeal,
             create_deal,
             scope="crm:write",
+            creates=lambda _: True,
         ),
         ToolSpec(
             "update_deals",
@@ -304,6 +340,7 @@ TASK_TOOLSET = Toolset(
             UpdateDeals,
             update_deals,
             scope="crm:write",
+            confirm=confirm_update_deals,
         ),
         ToolSpec(
             "create_tasks",
@@ -311,6 +348,7 @@ TASK_TOOLSET = Toolset(
             CreateTasks,
             create_tasks,
             scope="crm:write",
+            creates=lambda _: True,
         ),
         ToolSpec(
             "update_tasks",
@@ -318,6 +356,7 @@ TASK_TOOLSET = Toolset(
             UpdateTasks,
             update_tasks,
             scope="crm:write",
+            confirm=confirm_update_tasks,
         ),
         ToolSpec(
             "save_note",
@@ -326,6 +365,17 @@ TASK_TOOLSET = Toolset(
             SaveNote,
             save_note,
             scope="crm:write",
+            creates=lambda a: a.note_id is None,
+        ),
+        ToolSpec(
+            "delete_records",
+            "Delete companies, contacts, deals, tasks or notes for good. The person is asked to "
+            "confirm first. Not for finishing work: complete tasks with update_tasks and close "
+            "deals with update_deals.",
+            DeleteRecords,
+            delete_records,
+            scope="crm:write",
+            confirm=confirm_delete_records,
         ),
     ),
 )

@@ -109,7 +109,9 @@ class Crm:
             sql.Identifier(alias), sql.Literal(self.tenant.id)
         )
 
-    async def _rows(self, query: sql.Composed, params: Sequence[Any] = ()) -> list[Record]:
+    async def _rows(
+        self, query: sql.Composed, params: Sequence[Any] | Mapping[str, Any] = ()
+    ) -> list[Record]:
         cur = await self._conn.execute(query, params)
         return [dict(row) for row in await cur.fetchall()]
 

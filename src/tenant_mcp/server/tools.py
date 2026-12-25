@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from mcp.types import Tool, ToolAnnotations
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from tenant_mcp.crm.queries import CrmQueries
 
@@ -15,9 +15,29 @@ type ToolScope = Literal["crm:read", "crm:write"]
 
 
 class Args(BaseModel):
-    """Base for tool arguments: an unknown argument is an error the model can read and fix."""
+    """Base for tool arguments: an unknown argument is an error the model can read and fix.
+
+    `null` means "not passed". Some endpoints make the model fill in every property of a schema.
+    With `null` allowed it writes `null`; without it, it invents values (docs/INCIDENTS.md).
+    """
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_is_not_passed(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {name: value for name, value in data.items() if value is not None}
+        return data
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmation:
+    """A question for the person behind the agent before a dangerous action runs."""
+
+    message: str
+    # What the person agrees to. If it differs when the answer arrives, they are asked again.
+    subject_matter: Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +47,10 @@ class ToolSpec[A: Args]:
     args: type[A]
     run: Callable[[CrmQueries, A], Awaitable[Any]]
     scope: ToolScope = "crm:read"
-    destructive: bool = False
+    # Returns the question to ask, or None if this particular call is harmless.
+    confirm: Callable[[CrmQueries, A], Awaitable[Confirmation | None]] | None = None
+    # True if running the call twice creates two records. Such calls are deduplicated.
+    creates: Callable[[A], bool] | None = None
 
     def definition(self) -> Tool:
         return Tool(
@@ -36,7 +59,7 @@ class ToolSpec[A: Args]:
             input_schema=_clean(self.args.model_json_schema()),
             annotations=ToolAnnotations(
                 read_only_hint=self.scope == "crm:read",
-                destructive_hint=self.destructive,
+                destructive_hint=self.confirm is not None,
                 open_world_hint=False,
             ),
         )
@@ -58,7 +81,7 @@ class Toolset:
 
 
 def _clean(schema: Any) -> Any:
-    """Drop generated noise the model pays for: titles, and "or null" on optional arguments."""
+    """Drop the generated titles: they repeat the property names and the model pays for them."""
     if isinstance(schema, list):
         return [_clean(item) for item in schema]
     if not isinstance(schema, dict):
@@ -69,14 +92,6 @@ def _clean(schema: Any) -> Any:
             continue
         if key == "properties":  # property names are data, not schema keywords
             out[key] = {name: _clean(sub) for name, sub in value.items()}
-            continue
-        out[key] = _clean(value)
-    options = out.get("anyOf")
-    if isinstance(options, list) and {"type": "null"} in options:
-        rest = [option for option in options if option != {"type": "null"}]
-        if len(rest) == 1:
-            out.pop("anyOf")
-            if out.get("default", 0) is None:
-                out.pop("default")
-            out = {**rest[0], **out}
+        else:
+            out[key] = _clean(value)
     return out

@@ -49,3 +49,18 @@ jobs:
           uv run tenant-mcp dev --database-url postgresql://postgres:ci@127.0.0.1:5432/postgres &
           timeout 60 bash -c 'until curl -s -o /dev/null http://127.0.0.1:8000/mcp; do sleep 1; done'
           conformance/run.sh http://127.0.0.1:8000/mcp
+
+  stack:
+    name: Three replicas behind nginx, real OAuth
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+      - run: docker compose build migrate
+      - run: docker compose up -d --no-build --wait
+      - name: Sign in, consent, refresh, refuse
+        run: STACK=1 uv run pytest tests/stack
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color | tail -200
