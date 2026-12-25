@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-25",
+  "currency": "RUB",
+  "per": "1M tokens",
+  "models": {
+    "gpt-6-luna": {
+      "input": 0.59,
+      "output": 2.93,
+      "cached": 0.06
+    }
+  }
+}

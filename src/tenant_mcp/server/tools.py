@@ -51,12 +51,17 @@ class ToolSpec[A: Args]:
     confirm: Callable[[CrmQueries, A], Awaitable[Confirmation | None]] | None = None
     # True if running the call twice creates two records. Such calls are deduplicated.
     creates: Callable[[A], bool] | None = None
+    # Leave argument descriptions out of the schema, as in a bare API wrapper.
+    plain_arguments: bool = False
 
     def definition(self) -> Tool:
         return Tool(
             name=self.name,
             description=self.description,
-            input_schema=_clean(self.args.model_json_schema()),
+            input_schema=_clean(
+                self.args.model_json_schema(),
+                {"title", "description"} if self.plain_arguments else {"title"},
+            ),
             annotations=ToolAnnotations(
                 read_only_hint=self.scope == "crm:read",
                 destructive_hint=self.confirm is not None,
@@ -80,18 +85,18 @@ class Toolset:
             raise ValueError(f"duplicate tool names in toolset {self.name}")
 
 
-def _clean(schema: Any) -> Any:
-    """Drop the generated titles: they repeat the property names and the model pays for them."""
+def _clean(schema: Any, noise: set[str]) -> Any:
+    """Drop generated texts. Titles repeat the property names and the model pays for them."""
     if isinstance(schema, list):
-        return [_clean(item) for item in schema]
+        return [_clean(item, noise) for item in schema]
     if not isinstance(schema, dict):
         return schema
     out = {}
     for key, value in schema.items():
-        if key == "title" and isinstance(value, str):
+        if key in noise and isinstance(value, str):
             continue
-        if key == "properties":  # property names are data, not schema keywords
-            out[key] = {name: _clean(sub) for name, sub in value.items()}
+        if key in ("properties", "$defs"):  # names here are data, not schema keywords
+            out[key] = {name: _clean(sub, noise) for name, sub in value.items()}
         else:
-            out[key] = _clean(value)
+            out[key] = _clean(value, noise)
     return out

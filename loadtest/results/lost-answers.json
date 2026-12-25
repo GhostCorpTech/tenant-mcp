@@ -1,0 +1,15 @@
+{
+  "writes_per_case": 200,
+  "same_key": {
+    "both_answers_ok": 200,
+    "duplicates": 0
+  },
+  "no_key": {
+    "both_answers_ok": 200,
+    "duplicates": 0
+  },
+  "new_key_each_time": {
+    "both_answers_ok": 200,
+    "duplicates": 200
+  }
+}

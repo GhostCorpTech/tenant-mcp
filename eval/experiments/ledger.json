@@ -1,0 +1,26 @@
+{
+  "00-smoke": {
+    "runs": 9,
+    "spent": 0.04,
+    "currency": "RUB",
+    "runs_with_unknown_cost": 0
+  },
+  "01-dev": {
+    "runs": 74,
+    "spent": 0.2717,
+    "currency": "RUB",
+    "runs_with_unknown_cost": 0
+  },
+  "02-dev": {
+    "runs": 120,
+    "spent": 0.518,
+    "currency": "RUB",
+    "runs_with_unknown_cost": 1
+  },
+  "03-dev": {
+    "runs": 63,
+    "spent": 0.2553,
+    "currency": "RUB",
+    "runs_with_unknown_cost": 0
+  }
+}

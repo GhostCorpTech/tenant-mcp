@@ -1,0 +1,67 @@
+{
+  "replicas": 3,
+  "seconds": 15,
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memory_gb": 15.7,
+    "note": "load generator, database and all replicas share this machine"
+  },
+  "rates": [
+    {
+      "rps": 40,
+      "requests": 600,
+      "failed": 0,
+      "statuses": {
+        "ok": 600
+      },
+      "p50_ms": 13.0,
+      "p95_ms": 15.6,
+      "p99_ms": 17.6
+    },
+    {
+      "rps": 80,
+      "requests": 1200,
+      "failed": 0,
+      "statuses": {
+        "ok": 1200
+      },
+      "p50_ms": 10.1,
+      "p95_ms": 12.4,
+      "p99_ms": 14.5
+    },
+    {
+      "rps": 120,
+      "requests": 1800,
+      "failed": 0,
+      "statuses": {
+        "ok": 1800
+      },
+      "p50_ms": 10.0,
+      "p95_ms": 13.4,
+      "p99_ms": 21.9
+    },
+    {
+      "rps": 200,
+      "requests": 3000,
+      "failed": 0,
+      "statuses": {
+        "ok": 3000
+      },
+      "p50_ms": 8.9,
+      "p95_ms": 16.1,
+      "p99_ms": 36.4
+    },
+    {
+      "rps": 300,
+      "requests": 4500,
+      "failed": 0,
+      "statuses": {
+        "ok": 4500
+      },
+      "p50_ms": 15.9,
+      "p95_ms": 95.4,
+      "p99_ms": 287.6
+    }
+  ]
+}

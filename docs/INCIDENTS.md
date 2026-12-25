@@ -24,3 +24,29 @@ that way. The calls went through a third-party OpenAI-compatible endpoint, so we
 whether the model or the endpoint is responsible for filling in every property.
 
 **Trade-off.** A field cannot be cleared through a tool, because `null` no longer means "empty".
+
+## 2. The endpoint spoke for the model (2026-12-25)
+
+**Symptom.** In the first final run `gpt-6-luna` failed about one task in eleven, many of them
+trivial. It reported things like "I couldn't access the CRM" without having called a single tool.
+
+**How it was found.** By reading the failures one by one instead of only their rate. Twelve of them
+ended with the same text in Chinese: this site serves coding clients only, the current client is not
+supported. The third-party endpoint had put this notice in place of the model's answer, with status
+200 and in the usual format. Our client took it for the model's words, added it to the conversation
+and asked the model to report. The model then honestly reported that access was not supported.
+
+**Extent.** 24 of the 33 failures of that model contain such a turn. Development runs had a few as
+well. Runs of `glm-5.3-flash` have none.
+
+**Change.** An answer without tool calls that contains the notice counts as a provider failure and is
+repeated, like a dropped connection. Runs now keep every turn in which the model only talks, so an
+unknown notice can be found later. `gpt-6-luna` was run again from zero; the spoiled data stays in
+`eval/experiments/10-final-spoiled`.
+
+**What we did not do.** We did not make the client look like one of the supported ones. Which
+clients an endpoint serves is its decision.
+
+**Lesson.** Status 200 and a valid format do not mean that the model answered. If an endpoint sits
+between you and the model, look at the raw text of failures before drawing conclusions about the
+model.

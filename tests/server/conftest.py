@@ -10,6 +10,7 @@ from mcp.types import CallToolResult
 from tenant_mcp.db import Database
 from tenant_mcp.server.app import CrmServer
 from tenant_mcp.server.requests import Principal
+from tenant_mcp.server.tools import Toolset
 from tenant_mcp.server.toolset_task import TASK_TOOLSET
 from tests.conftest import SeededTenant
 
@@ -20,16 +21,16 @@ class Caller:
     def __init__(self, server: Server[Any]) -> None:
         self.server = server
 
-    async def raw(self, name: str, **arguments: Any) -> CallToolResult:
+    async def raw(self, name: str, /, **arguments: Any) -> CallToolResult:
         async with Client(self.server) as client:
             return await client.call_tool(name, arguments)
 
-    async def ok(self, name: str, **arguments: Any) -> Any:
+    async def ok(self, name: str, /, **arguments: Any) -> Any:
         result = await self.raw(name, **arguments)
         assert not result.is_error, result.content
         return result.structured_content
 
-    async def error(self, name: str, **arguments: Any) -> str:
+    async def error(self, name: str, /, **arguments: Any) -> str:
         result = await self.raw(name, **arguments)
         assert result.is_error
         return result.content[0].text  # type: ignore[union-attr]
@@ -40,12 +41,15 @@ STATE_KEY = "k" * 32
 
 
 def make_server(
-    db: Database, tenant: SeededTenant, *, scopes: frozenset[str] = ALL_SCOPES, **options: Any
+    db: Database,
+    tenant: SeededTenant,
+    *,
+    scopes: frozenset[str] = ALL_SCOPES,
+    toolset: Toolset = TASK_TOOLSET,
+    **options: Any,
 ) -> CrmServer:
     principal = Principal(tenant.subject, "test-client", scopes)
-    return CrmServer(
-        db, TASK_TOOLSET, identify=lambda: principal, state_keys=[STATE_KEY], **options
-    )
+    return CrmServer(db, toolset, identify=lambda: principal, state_keys=[STATE_KEY], **options)
 
 
 @pytest.fixture

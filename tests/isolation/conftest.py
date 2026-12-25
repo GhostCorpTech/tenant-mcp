@@ -41,6 +41,15 @@ async def world(admin_db: Database) -> World:
     foreign = await seed_tenant(admin_db, "Victim")
     ids: dict[str, dict[Entity, list[int]]] = {"own": {}, "foreign": {}}
     async with admin_db.connection() as conn:
+        # Aimed calls reach for the first record of each kind, so it needs something to list.
+        for parent in ("contact", "deal"):
+            for table, column in (("tasks", "title"), ("notes", "body")):
+                await conn.execute(
+                    f"INSERT INTO crm.{table} (tenant_id, {parent}_id, {column}) "
+                    f"SELECT tenant_id, min(id), 'x' FROM crm.{parent}s "
+                    "WHERE tenant_id = %s GROUP BY 1",
+                    (foreign.id,),
+                )
         for entity, table in TABLES.items():
             column = TEXT_COLUMN[entity]
             await conn.execute(
