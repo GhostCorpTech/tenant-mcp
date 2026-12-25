@@ -1,0 +1,6 @@
+# The per-tenant limit is there to stop exactly this kind of traffic, so it is raised here.
+services:
+  mcp:
+    environment:
+      RATE_PER_SECOND: "10000"
+      RATE_BURST: "10000"
