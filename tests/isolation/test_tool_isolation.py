@@ -151,6 +151,8 @@ def _aimed(tool: AnyTool, world: World) -> dict[str, Any]:
     required = schema.get("required", [])
     victims = {f"{e}_id": ids[0] for e, ids in world.foreign.items()}
     match tool.name:  # tools whose optional arguments depend on each other
+        case "find_customer":
+            return {"query": MARK}
         case "save_customer":
             return {"company_id": victims["company_id"], "company": {"city": "x"}}
         case "delete_records":

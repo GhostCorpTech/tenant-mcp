@@ -61,7 +61,9 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PLR", "PLC0415"]
+"loadtest/**" = ["S311", "S603", "S607", "S608"]
 "eval/**" = ["S311", "S603", "S607"]
+"eval/tasks.py" = ["E501"] # prompts read better on one line
 "scripts/**" = ["S603", "S607"]
 
 [tool.mypy]

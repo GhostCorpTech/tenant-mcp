@@ -30,31 +30,50 @@ class CrmQueries(Crm):
             params.extend([_like(word)] * len(columns))
         return sql.SQL(" AND ").join(clauses)
 
-    async def find_customers(self, text: str, *, limit: int = 10) -> Record:
-        """Companies by name and people by name, email or phone, in one answer."""
+    async def find_customers(
+        self,
+        text: str | None = None,
+        *,
+        city: str | None = None,
+        industry: str | None = None,
+        limit: int = 30,
+    ) -> Record:
+        """Companies by name, city or industry and people by name, email or phone, together."""
         params: list[Any] = [list(CLOSED_STAGES)]
-        name = self._words(text, ["c.name"], params)
+        where = [self._scope("c")]
+        for value, column in ((text, "c.name"), (city, "c.city"), (industry, "c.industry")):
+            if value:
+                where.append(self._words(value, [column], params))
         companies = await self._rows(
             sql.SQL(
-                "SELECT c.id, c.name, c.industry, c.city, count(d.id) AS open_deals, "
-                "       coalesce(sum(d.amount), 0) AS open_amount "
+                "SELECT c.id, c.name, c.industry, c.city, o.open_deals, o.open_amount, w.people "
                 "FROM crm.companies c "
-                "LEFT JOIN crm.deals d ON d.company_id = c.id AND {} AND d.stage::text <> ALL(%s) "
-                "WHERE {} AND {} GROUP BY c.id ORDER BY c.name LIMIT %s"
-            ).format(self._scope("d"), self._scope("c"), name),
+                "CROSS JOIN LATERAL (SELECT count(*) AS open_deals, "
+                "  coalesce(sum(d.amount), 0) AS open_amount FROM crm.deals d "
+                "  WHERE d.company_id = c.id AND {} AND d.stage::text <> ALL(%s)) o "
+                "CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, "
+                "  'name', concat_ws(' ', p.first_name, p.last_name), 'position', p.position) "
+                "  ORDER BY p.id), '[]') AS people FROM crm.contacts p "
+                "  WHERE p.company_id = c.id AND {}) w "
+                "WHERE {} ORDER BY c.name LIMIT %s"
+            ).format(self._scope("d"), self._scope("p"), sql.SQL(" AND ").join(where)),
             [*params, limit],
         )
-        params = []
-        person = self._words(text, ["p.first_name", "p.last_name", "p.email", "p.phone"], params)
-        contacts = await self._rows(
-            sql.SQL(
-                "SELECT p.id, p.first_name, p.last_name, p.position, p.email, p.phone, "
-                "       p.company_id, c.name AS company_name "
-                "FROM crm.contacts p LEFT JOIN crm.companies c ON c.id = p.company_id AND {} "
-                "WHERE {} AND {} ORDER BY p.last_name, p.first_name, p.id LIMIT %s"
-            ).format(self._scope("c"), self._scope("p"), person),
-            [*params, limit],
-        )
+        contacts: list[Record] = []
+        if text and not city and not industry:
+            params = []
+            columns = ["p.first_name", "p.last_name", "p.email", "p.phone"]
+            person = self._words(text, columns, params)
+            contacts = await self._rows(
+                sql.SQL(
+                    "SELECT p.id, p.first_name, p.last_name, p.position, p.email, p.phone, "
+                    "       p.company_id, c.name AS company_name "
+                    "FROM crm.contacts p "
+                    "LEFT JOIN crm.companies c ON c.id = p.company_id AND {} "
+                    "WHERE {} AND {} ORDER BY p.last_name, p.first_name, p.id LIMIT %s"
+                ).format(self._scope("c"), self._scope("p"), person),
+                [*params, limit],
+            )
         return {
             "companies": [_record(row) for row in companies],
             "contacts": [_record(row) for row in contacts],

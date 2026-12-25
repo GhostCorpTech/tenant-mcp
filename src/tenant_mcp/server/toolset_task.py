@@ -19,16 +19,21 @@ type Ids = Annotated[list[int], Field(min_length=1, max_length=50)]
 
 class FindCustomer(Args):
     query: Annotated[
-        str,
-        Field(
-            min_length=1,
-            description="Company name, person's name, email or phone. Part of a word is enough.",
-        ),
-    ]
+        str | None,
+        Field(description="Company name, person's name, email or phone. Part of a word is enough."),
+    ] = None
+    city: Annotated[str | None, Field(description="Companies in this city.")] = None
+    industry: Annotated[str | None, Field(description="Companies in this industry.")] = None
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if not (self.query or self.city or self.industry):
+            raise ValueError("pass query, city or industry")
+        return self
 
 
 async def find_customer(crm: CrmQueries, args: FindCustomer) -> Record:
-    return await crm.find_customers(args.query)
+    return await crm.find_customers(args.query, city=args.city, industry=args.industry)
 
 
 class GetCustomer(Args):
@@ -285,10 +290,10 @@ TASK_TOOLSET = Toolset(
     tools=(
         ToolSpec(
             "find_customer",
-            "Find a customer by company name or by a person's name, email or phone. Start here "
-            "when the request names somebody. Returns matching companies with their open deals "
-            "total, and matching people with their company. Several matches mean the name is "
-            "ambiguous.",
+            "Find customers by company name, city or industry, or by a person's name, email or "
+            "phone. Start here when the request names somebody. Returns matching companies with "
+            "their people and open deals total, and matching people with their company. Several "
+            "matches for one name mean it is ambiguous.",
             FindCustomer,
             find_customer,
         ),
@@ -369,9 +374,9 @@ TASK_TOOLSET = Toolset(
         ),
         ToolSpec(
             "delete_records",
-            "Delete companies, contacts, deals, tasks or notes for good. The person is asked to "
-            "confirm first. Not for finishing work: complete tasks with update_tasks and close "
-            "deals with update_deals.",
+            "Delete companies, contacts, deals, tasks or notes for good. Call it directly: the "
+            "person gets a confirmation question automatically. Not for finishing work: complete "
+            "tasks with update_tasks and close deals with update_deals.",
             DeleteRecords,
             delete_records,
             scope="crm:write",

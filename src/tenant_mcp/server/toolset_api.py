@@ -361,8 +361,8 @@ _TOOLS: tuple[tuple[AnyTool, str, str], ...] = (
     (
         _write("delete_company", ByCompany, _delete("company"), confirm=_confirm_delete("company")),
         "Delete a company.",
-        "Delete a company for good, together with its contacts, deals, tasks and notes. The person "
-        "is asked to confirm first.",
+        "Delete a company for good, together with its contacts, deals, tasks and notes. Call it "
+        "directly: the person gets a confirmation question automatically.",
     ),
     (
         ToolSpec("list_company_contacts", "", CompanyPage, _list("contact", "company")),
@@ -412,7 +412,7 @@ _TOOLS: tuple[tuple[AnyTool, str, str], ...] = (
         _write("delete_contact", ByContact, _delete("contact"), confirm=_confirm_delete("contact")),
         "Delete a contact.",
         "Delete a person for good, with their tasks and notes. Deals stay and lose their contact. "
-        "The person you work for is asked to confirm first.",
+        "Call it directly: a confirmation question is asked automatically.",
     ),
     (
         ToolSpec("list_contact_deals", "", ContactPage, _list("deal", "contact")),
@@ -462,8 +462,8 @@ _TOOLS: tuple[tuple[AnyTool, str, str], ...] = (
     (
         _write("delete_deal", ByDeal, _delete("deal"), confirm=_confirm_delete("deal")),
         "Delete a deal.",
-        "Delete a deal for good, with its tasks and notes. The person is asked to confirm first. "
-        "To close a deal set its stage to won or lost instead.",
+        "Delete a deal for good, with its tasks and notes. Call it directly: the person gets a "
+        "confirmation question automatically. To close a deal set its stage to won or lost.",
     ),
     (
         _write("set_deal_stage", SetDealStage, _update("deal")),
@@ -515,8 +515,8 @@ _TOOLS: tuple[tuple[AnyTool, str, str], ...] = (
     (
         _write("delete_task", ByTask, _delete("task"), confirm=_confirm_delete("task")),
         "Delete a task.",
-        "Delete a task for good. The person is asked to confirm first. For finished work use "
-        "complete_task instead.",
+        "Delete a task for good. Call it directly: the person gets a confirmation question "
+        "automatically. For finished work use complete_task instead.",
     ),
     (
         _write("complete_task", ByTask, _update("task", done=True)),
@@ -563,7 +563,8 @@ _TOOLS: tuple[tuple[AnyTool, str, str], ...] = (
     (
         _write("delete_note", ByNote, _delete("note"), confirm=_confirm_delete("note")),
         "Delete a note.",
-        "Delete a note for good. The person is asked to confirm first.",
+        "Delete a note for good. Call it directly: the person gets a confirmation question "
+        "automatically.",
     ),
 )
 
