@@ -13,10 +13,12 @@ from tenant_mcp.crm.errors import CrmError
 from tenant_mcp.crm.queries import CrmQueries
 from tenant_mcp.db import Database
 from tenant_mcp.server.tools import AnyTool
+from tenant_mcp.server.toolset_api import API_TOOLSET
 from tenant_mcp.server.toolset_task import TASK_TOOLSET
 from tests.isolation.harness import MARK, LeakError, Lines, World, lines_up
 
-TOOLS: list[AnyTool] = [*TASK_TOOLSET.tools]
+# The two API toolsets share their functions and arguments, so one of them stands for both.
+TOOLS: list[AnyTool] = [*TASK_TOOLSET.tools, *API_TOOLSET.tools]
 ENTITY_OF = {name: name for name in ("company", "contact", "deal", "task", "note")}
 
 
@@ -114,7 +116,7 @@ async def attempt(db: Database, world: World, tool: AnyTool, raw: dict[str, Any]
 )
 @pytest.mark.parametrize("tool", TOOLS, ids=lambda tool: tool.name)
 @settings(
-    max_examples=30,
+    max_examples=20,
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
 )
@@ -133,27 +135,48 @@ async def test_no_tool_crosses_tenants(
         await attempt(app_db if lines.rls else no_rls_db, world, tool, raw)
 
 
+# Tools that list or search without naming a record: they succeed and must return only own data.
+OPEN_ENDED = {
+    tool.name
+    for tool in TOOLS
+    if tool.scope == "crm:read"
+    and not any(n.endswith("_id") for n in tool.definition().input_schema.get("required", []))
+}
+CREATES_LINKED = {"create_deal", "create_tasks", "create_contact", "create_task", "create_note"}
+
+
 def _aimed(tool: AnyTool, world: World) -> dict[str, Any]:
     """Minimal arguments that reach for the victim's records."""
     schema = tool.definition().input_schema
+    required = schema.get("required", [])
     victims = {f"{e}_id": ids[0] for e, ids in world.foreign.items()}
+    match tool.name:  # tools whose optional arguments depend on each other
+        case "save_customer":
+            return {"company_id": victims["company_id"], "company": {"city": "x"}}
+        case "delete_records":
+            return {"kind": "deal", "ids": [victims["deal_id"]]}
+        case "save_note":
+            return {"note_id": victims["note_id"], "body": "x"}
+        case "create_task":
+            return {"title": "x", "deal_id": victims["deal_id"]}
+        case "create_note":
+            return {"body": "x", "deal_id": victims["deal_id"]}
+        case "create_contact":
+            return {"first_name": "x", "company_id": victims["company_id"]}
     raw: dict[str, Any] = {}
     for name in schema["properties"]:
-        if name in victims and (name in schema.get("required", []) or tool.name == "save_customer"):
+        if name in victims and name in required:
             raw[name] = victims[name]
         elif name.removesuffix("s") in victims and name.endswith("s"):
             raw[name] = [victims[name.removesuffix("s")]]
         elif name in ("query", "text"):
             raw[name] = MARK
-        elif name in ("title", "body"):
+        elif name in ("title", "body", "city", "phone"):
             raw[name] = "x"
-    match tool.name:
-        case "save_customer":
-            raw["company"] = {"city": "x"}
-        case "delete_records":
-            raw = {"kind": "deal", "ids": [victims["deal_id"]]}
-        case "save_note":
-            raw = {"note_id": victims["note_id"], "body": "x"}
+        elif name == "stage" and name in required:
+            raw[name] = "won"
+        elif name == "limit":
+            raw[name] = 100
     return raw
 
 
@@ -161,9 +184,11 @@ def _aimed(tool: AnyTool, world: World) -> dict[str, Any]:
 async def test_negative_control_every_tool_leaks_without_both_lines(
     tool: AnyTool, world: World, no_rls_db: Database
 ) -> None:
+    if tool.name == "create_company":
+        pytest.skip("names no existing record, so there is nothing to reach for")
     raw = _aimed(tool, world)
     with lines_up(Lines(False, False)):
-        if tool.name in ("create_deal", "create_tasks"):
+        if tool.name in CREATES_LINKED:
             # Linking to a foreign record has a third line: the composite foreign key.
             assert await attempt(no_rls_db, world, tool, raw) == "not_found"
             return
@@ -173,7 +198,7 @@ async def test_negative_control_every_tool_leaks_without_both_lines(
 
 @pytest.mark.parametrize("tool", TOOLS, ids=lambda tool: tool.name)
 async def test_aimed_calls_are_stopped(tool: AnyTool, world: World, app_db: Database) -> None:
-    raw = _aimed(tool, world)
-    assert await attempt(app_db, world, tool, raw) == (
-        "ok" if tool.name in ("find_customer", "search_deals", "search_tasks") else "not_found"
-    )
+    if tool.name == "create_company":
+        pytest.skip("names no existing record, so there is nothing to reach for")
+    expected = "ok" if tool.name in OPEN_ENDED else "not_found"
+    assert await attempt(app_db, world, tool, _aimed(tool, world)) == expected

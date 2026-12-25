@@ -122,18 +122,27 @@ class Crm:
         entity: Entity,
         *,
         filters: Mapping[str, Any] | None = None,
+        at_least: Mapping[str, Any] | None = None,
+        at_most: Mapping[str, Any] | None = None,
         query: str | None = None,
+        order_by: str | None = None,
+        descending: bool = False,
         limit: int = 20,
         offset: int = 0,
     ) -> Page:
         table = TABLES[entity]
         where: list[sql.Composable] = [self._scope()]
         params: list[Any] = []
-        for column, value in (filters or {}).items():
-            if column not in table.columns:
-                raise InvalidInputError(f"unknown filter {column!r} for {entity}")
-            where.append(sql.SQL("t.{} = %s").format(sql.Identifier(column)))
-            params.append(value)
+        for comparison, conditions in (("=", filters), (">=", at_least), ("<=", at_most)):
+            for column, value in (conditions or {}).items():
+                if value is None:
+                    continue
+                if column not in table.columns:
+                    raise InvalidInputError(f"unknown filter {column!r} for {entity}")
+                where.append(
+                    sql.SQL("t.{} {} %s").format(sql.Identifier(column), sql.SQL(comparison))
+                )
+                params.append(value)
         if query:
             # Every word must match some searchable column: "anna smith" finds first + last name.
             for word in query.split():
@@ -148,10 +157,19 @@ class Crm:
                 table.ident, sql.SQL(" AND ").join(where)
             ),
             params,
-            order=sql.SQL("t.id"),
+            order=self._order(table, order_by, descending),
             limit=limit,
             offset=offset,
         )
+
+    @staticmethod
+    def _order(table: Table, column: str | None, descending: bool) -> sql.Composable:
+        if column is None:
+            return sql.SQL("t.id")
+        if column not in table.columns:
+            raise InvalidInputError(f"cannot sort by {column!r}")
+        direction = sql.SQL("DESC") if descending else sql.SQL("ASC")
+        return sql.SQL("t.{} {} NULLS LAST, t.id").format(sql.Identifier(column), direction)
 
     async def _page(
         self,
