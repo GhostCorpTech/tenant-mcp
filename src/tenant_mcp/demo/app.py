@@ -7,6 +7,7 @@ import contextlib
 import datetime as dt
 import json
 import logging
+import re
 import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -35,7 +36,17 @@ logger = logging.getLogger(__name__)
 
 CLEANUP_EVERY_S = 600
 MISSING_ID = 999_999_999
-SAME_LANGUAGE = " Write notes, task titles and your final message in the language of the request."
+CYRILLIC = re.compile("[а-яё]", re.IGNORECASE)
+
+
+def language_note(request: str) -> str:
+    """Names the language. "The language of the request" once got an answer in Spanish."""
+    language = "Russian" if CYRILLIC.search(request) else "English"
+    return (
+        f" The request is in {language}. Write notes, task titles and the final message in "
+        f"{language}, unless the request says otherwise."
+    )
+
 
 type Send = Callable[[str, dict[str, Any]], Awaitable[None]]
 
@@ -172,7 +183,7 @@ class Demo:
                     request,
                     today=dt.date.today(),
                     max_steps=self.settings.max_steps,
-                    extra_instructions=SAME_LANGUAGE,
+                    extra_instructions=language_note(request),
                     result=outcome.agent,
                 )
         except ProviderError as exc:
@@ -235,13 +246,30 @@ class Demo:
 
 def changes(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
     """What a run did to a company, record by record."""
+    names = {
+        f"{one}_id": {row["id"]: row[title] for row in after[many]}
+        for one, many, title in (("deal", "deals", "title"), ("company", "companies", "name"))
+    }
+
+    def about(row: dict[str, Any]) -> str | None:
+        """The deal or company a new record belongs to: ten tasks may share one title."""
+        return next((found for k, v in names.items() if (found := v.get(row.get(k)))), None)
+
     out = []
     for table, rows in after.items():
         old = {row["id"]: row for row in before[table]}
         new = {row["id"]: row for row in rows}
         for i, row in new.items():
             if i not in old:
-                out.append({"table": table, "id": i, "action": "created", "record": row})
+                out.append(
+                    {
+                        "table": table,
+                        "id": i,
+                        "action": "created",
+                        "record": row,
+                        "about": about(row),
+                    }
+                )
                 continue
             fields = {k: v for k, v in row.items() if v != old[i][k] and k not in ("updated_at",)}
             if fields:

@@ -143,6 +143,15 @@ async def test_comparison_runs_both_designs_on_equal_copies(demo: DemoStack) -> 
         assert (await browser.get("/api/state")).json() == before
 
 
+async def test_the_model_is_told_which_language_to_use(demo: DemoStack) -> None:
+    async with demo.browser(await demo.key()) as browser:
+        await open_session(browser)
+        for text, language in (("Say hello", "English"), ("Скажи привет", "Russian")):
+            await events(browser, "/api/runs", {"request": text})
+            system = demo.model.requests[-1]["messages"][0]["content"]
+            assert f"The request is in {language}." in system
+
+
 async def test_reaching_for_foreign_data(demo: DemoStack) -> None:
     async with demo.browser(await demo.key()) as browser:
         await open_session(browser)

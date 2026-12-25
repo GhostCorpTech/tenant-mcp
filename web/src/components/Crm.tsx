@@ -18,8 +18,8 @@ export function ChangeList(props: { changes: Change[]; state?: State; limit?: nu
           <span className="tag">{t.actions[change.action]}</span>
           <span>
             {t.tables[change.table]}: {label(change.table, change.record)}
-            {state && ATTACHED.has(change.table) && change.action === "created" && (
-              <small> · {target(state, change.record)}</small>
+            {change.action === "created" && ATTACHED.has(change.table) && (
+              <small> · {change.about ?? (state && target(state, change.record))}</small>
             )}
             {change.fields && (
               <small>

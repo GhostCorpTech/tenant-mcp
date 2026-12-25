@@ -45,7 +45,7 @@ const done = (page, n = 1) =>
 const shots = {
   async agent() {
     const page = await open();
-    await ask(page, "Find open deals without a task and create a reminder “Follow up” on each, due in three days");
+    await ask(page, "Find deals without an open task and create a reminder “Follow up” on each, due in three days");
     await done(page);
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}agent-light.png` });
@@ -61,7 +61,7 @@ const shots = {
   async compare() {
     const page = await open();
     await page.click("nav >> text=Compare tools");
-    await ask(page, "Find open deals without a task and create a task “Follow up” on each for tomorrow");
+    await ask(page, "Find open deals that have no open task and create a task “Follow up” on each for tomorrow");
     await done(page, 2);
     await page.screenshot({ path: `${out}compare-light.png`, fullPage: true });
   },

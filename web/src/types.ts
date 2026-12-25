@@ -25,6 +25,7 @@ export interface Change {
   action: "created" | "updated" | "deleted";
   record: Row;
   fields?: Record<string, unknown>;
+  about?: string | null;
 }
 
 export interface Report {

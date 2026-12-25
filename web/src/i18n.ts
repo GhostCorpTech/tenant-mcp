@@ -31,7 +31,7 @@ const en = {
   stop: "Stop",
   examples: "Or start with one of these",
   examplesList: [
-    "Find open deals without a task and create a reminder “Follow up” on each, due in three days",
+    "Find deals without an open task and create a reminder “Follow up” on each, due in three days",
     "Mark the biggest deal of Fennel Kitchens as won and add a task “Kick-off call” for tomorrow",
     "Move all overdue tasks to tomorrow",
     "The call with Smith went well, move the Smith deal to negotiation",
@@ -161,7 +161,7 @@ const ru: Texts = {
   stop: "Остановить",
   examples: "Или начните с готового",
   examplesList: [
-    "Найди открытые сделки без задач и поставь по каждой напоминание «Связаться» через три дня",
+    "Найди сделки без открытых задач и поставь по каждой напоминание «Связаться» через три дня",
     "Отметь самую крупную сделку Кухонь «Укроп» выигранной и добавь задачу «Стартовый звонок» на завтра",
     "Перенеси все просроченные задачи на завтра",
     "Созвон с Кузнецовой прошёл хорошо, переведи её сделку в переговоры",
