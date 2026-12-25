@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal, LiteralString
 
 from psycopg import sql
 
 from tenant_mcp.crm.store import CLOSED_STAGES, MAX_LIMIT, Crm, Entity, Record, _like, _record
+
+_DEAL_ORDER: dict[str, LiteralString] = {
+    "close_date": "d.close_date NULLS LAST",
+    "largest": "d.amount DESC",
+    "smallest": "d.amount",
+}
 
 
 class CrmQueries(Crm):
@@ -123,6 +129,7 @@ class CrmQueries(Crm):
         close_from: dt.date | None = None,
         close_to: dt.date | None = None,
         without_open_tasks: bool = False,
+        sort: Literal["close_date", "largest", "smallest"] = "close_date",
         limit: int = 50,
     ) -> Record:
         """Deals with their customer and task counters, plus totals over all matches."""
@@ -157,12 +164,13 @@ class CrmQueries(Crm):
                 "LEFT JOIN crm.contacts p ON p.id = d.contact_id AND {} "
                 "CROSS JOIN LATERAL (SELECT count(*) AS open_tasks, min(k.due_date) AS "
                 "  next_task_due FROM crm.tasks k WHERE k.deal_id = d.id AND NOT k.done AND {}) t "
-                "WHERE {} ORDER BY d.close_date NULLS LAST, d.id LIMIT %s"
+                "WHERE {} ORDER BY {}, d.id LIMIT %s"
             ).format(
                 self._scope("c"),
                 self._scope("p"),
                 self._scope("k"),
                 sql.SQL(" AND ").join(where),
+                sql.SQL(_DEAL_ORDER[sort]),
             ),
             [*params, max(1, min(limit, MAX_LIMIT))],
         )

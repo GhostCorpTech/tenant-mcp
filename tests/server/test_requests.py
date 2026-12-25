@@ -193,6 +193,18 @@ async def test_client_that_cannot_ask_gets_a_protocol_error(
     assert error.error.data == {"requiredCapabilities": {"elicitation": {"form": {}}}}
 
 
+async def test_a_question_nobody_could_be_asked_is_logged(
+    crm_server: CrmServer, tools: Caller, app_db: Database, acme: SeededTenant
+) -> None:
+    deal = await first_deal(tools)
+    arguments: dict[str, Any] = {"kind": "deal", "ids": [deal["id"]]}
+    with pytest.raises(ExceptionGroup):
+        await call(crm_server, None, "delete_records", **arguments)
+    await call(crm_server, Person(), "delete_records", mode="legacy", **arguments)
+    outcomes = [e["outcome"] for e in await audit(app_db, acme)]
+    assert outcomes[-2:] == ["confirmation_unavailable"] * 2
+
+
 async def test_old_protocol_reads_and_writes_but_cannot_delete(
     crm_server: CrmServer, tools: Caller
 ) -> None:
@@ -296,6 +308,16 @@ async def test_audit_names_records_and_fields_but_never_values(
     for value in ("Secret", "Greta", "+49"):
         assert value not in text
     assert entries[0]["client_id"] == "test-client"
+
+
+async def test_the_trace_of_the_caller_reaches_the_audit_log(
+    crm_server: CrmServer, app_db: Database, acme: SeededTenant
+) -> None:
+    trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+    async with Client(crm_server.mcp) as client:
+        parent = {"traceparent": f"00-{trace_id}-00f067aa0ba902b7-01"}
+        await client.call_tool("search_deals", {}, meta=parent)
+    assert (await audit(app_db, acme))[-1]["trace_id"] == trace_id
 
 
 async def test_audit_log_is_append_only_for_the_server(

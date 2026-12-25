@@ -34,6 +34,8 @@ def _ids(name: str, world: World) -> st.SearchStrategy[int]:
 def _values(
     name: str, schema: dict[str, Any], root: dict[str, Any], world: World
 ) -> st.SearchStrategy[Any]:
+    if "anyOf" in schema:  # an optional argument: the value or null
+        schema = next(option for option in schema["anyOf"] if option != {"type": "null"})
     if "$ref" in schema:
         schema = root["$defs"][schema["$ref"].rsplit("/", 1)[1]]
     if name == "ids" or name.endswith(("_id", "_ids")):

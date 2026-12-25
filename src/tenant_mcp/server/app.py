@@ -175,8 +175,10 @@ class CrmServer:
         try:
             return await self._run(call)
         except _AskError as exc:
-            audit.outcome = "confirmation_requested"
-            answer: CallToolResult | InputRequiredResult = _ask(ctx, exc.question)
+            can_ask = ctx.protocol_version >= STATELESS_REVISION and _elicits(ctx)
+            audit.outcome = "confirmation_requested" if can_ask else "confirmation_unavailable"
+            await self.record(principal, audit, call.elapsed_ms)
+            return _ask(ctx, exc.question)
         except _RefusedError as exc:
             audit.outcome = exc.outcome
             answer = result(str(exc), is_error=exc.outcome != "declined")
@@ -281,6 +283,11 @@ def missing_scope(tool: AnyTool) -> str:
     return f"{tool.name} needs the {tool.scope} permission, which this access token does not have"
 
 
+def _elicits(ctx: ServerRequestContext[Any]) -> bool:
+    capabilities = ctx.session.client_capabilities
+    return capabilities is not None and capabilities.elicitation is not None
+
+
 def _ask(
     ctx: ServerRequestContext[Any], question: Confirmation
 ) -> InputRequiredResult | CallToolResult:
@@ -291,8 +298,7 @@ def _ask(
             f"Nothing was changed. Connect with MCP {STATELESS_REVISION} to do it.",
             is_error=True,
         )
-    capabilities = ctx.session.client_capabilities
-    if not (capabilities and capabilities.elicitation):
+    if not _elicits(ctx):
         needed = ClientCapabilities(
             elicitation=ElicitationCapability(form=FormElicitationCapability())
         )

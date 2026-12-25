@@ -63,10 +63,14 @@ class SearchDeals(Args):
     without_open_tasks: Annotated[
         bool, Field(description="Only deals nobody has a next step for: no open task at all.")
     ] = False
+    sort: Annotated[
+        Literal["close_date", "largest", "smallest"],
+        Field(description="Soonest close date first, or by amount."),
+    ] = "close_date"
 
 
 async def search_deals(crm: CrmQueries, args: SearchDeals) -> Record:
-    return await crm.search_deals(**args.model_dump(), only_open=args.stages is None, limit=100)
+    return await crm.search_deals(**args.model_dump(), only_open=not args.stages, limit=100)
 
 
 class SearchTasks(Args):
